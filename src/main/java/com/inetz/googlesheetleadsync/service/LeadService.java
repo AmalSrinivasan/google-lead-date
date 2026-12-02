@@ -18,4 +18,11 @@ public interface LeadService {
 
     List<LeadModel> getLeadsByCounsellor(Long counsellorId);
     List<LeadModel> getUnassignedLeads();
+
+
+
+Map<String, Object> bulkTransferLeads(
+        Long fromCounsellorId,
+        List<Long> toCounsellorIds);
+
 }

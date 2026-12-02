@@ -217,4 +217,44 @@ public class LeadController {
             )
         );
     }
+
+
+
+
+
+
+// Request model
+public record BulkTransferRequest(
+        Long fromCounsellorId,
+        List<Long> toCounsellorIds
+) {}
+
+// Bulk transfer API
+@PutMapping("/bulk-transfer")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+public ResponseEntity<ApiResponse<Map<String, Object>>>
+        bulkTransfer(
+            @RequestBody BulkTransferRequest request) {
+
+    if (request == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Request body is required"
+        );
+    }
+
+    Map<String, Object> result =
+        service.bulkTransferLeads(
+            request.fromCounsellorId(),
+            request.toCounsellorIds()
+        );
+
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            "All assigned leads transferred successfully",
+            result
+        )
+    );
+}
+
 }

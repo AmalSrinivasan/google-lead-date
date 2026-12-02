@@ -404,4 +404,124 @@ public class LeadServiceImpl implements LeadService {
 
         leadRepository.delete(lead);
     }
+
+
+
+@Override
+@Transactional
+public Map<String, Object> bulkTransferLeads(
+        Long fromCounsellorId,
+        List<Long> toCounsellorIds) {
+
+    // 1. Validate request
+    if (fromCounsellorId == null ||
+            toCounsellorIds == null ||
+            toCounsellorIds.isEmpty()) {
+
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Source and destination counsellor IDs are required"
+        );
+    }
+
+    // 2. Validate leaving counsellor
+    Counsellor fromCounsellor = counsellorRepository
+        .findById(fromCounsellorId)
+        .orElseThrow(() -> new ResponseStatusException(
+            HttpStatus.NOT_FOUND,
+            "Leaving counsellor not found"
+        ));
+
+    // 3. Validate destination IDs
+    if (toCounsellorIds.stream().anyMatch(
+            id -> id == null ||
+                  id.equals(fromCounsellorId))) {
+
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Invalid destination counsellor ID"
+        );
+    }
+
+    if (toCounsellorIds.stream().distinct().count()
+            != toCounsellorIds.size()) {
+
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Duplicate destination counsellor IDs are not allowed"
+        );
+    }
+
+    // 4. Check destination counsellors are active
+    List<Counsellor> destinations = new ArrayList<>();
+
+    for (Long id : toCounsellorIds) {
+
+        Counsellor counsellor = counsellorRepository
+            .findById(id)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Destination counsellor not found: " + id
+            ));
+
+        if (!counsellor.isActive()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Destination counsellor is inactive: " + id
+            );
+        }
+
+        destinations.add(counsellor);
+    }
+
+    // 5. Fetch ALL assigned leads
+    List<Lead> leads = leadRepository
+        .findByAssignedCounsellor_IdOrderByIdAsc(
+            fromCounsellor.getId()
+        );
+
+    // 6. Transfer leads (single or round-robin)
+    int index = 0;
+
+    for (Lead lead : leads) {
+
+        Counsellor destination =
+            destinations.get(index % destinations.size());
+
+        lead.setAssignedCounsellor(destination);
+
+        // Transfer pending follow-ups with the lead
+        List<LeadFollowUp> followUps =
+            followUpRepository
+                .findByLead_IdOrderByCreatedAtDesc(
+                    lead.getId()
+                );
+
+        for (LeadFollowUp followUp : followUps) {
+
+            if ("PENDING".equalsIgnoreCase(
+                    followUp.getStatus())) {
+
+                followUp.setAssignedTo(destination);
+            }
+        }
+
+        index++;
+    }
+
+    // 7. Save leads; managed follow-ups are
+    // persisted through JPA dirty checking
+    leadRepository.saveAllAndFlush(leads);
+
+    // 8. Return response without lead count
+    Map<String, Object> result = new LinkedHashMap<>();
+
+    result.put("fromCounsellorId", fromCounsellorId);
+    result.put("transferredToCounsellorIds", toCounsellorIds);
+
+    return result;
+}
+
+
+
 }
