@@ -1,0 +1,441 @@
+
+package com.inetz.googlesheetleadsync.serviceimpl;
+
+import com.inetz.googlesheetleadsync.entity.*;
+import com.inetz.googlesheetleadsync.model.LeadFollowUpModel;
+import com.inetz.googlesheetleadsync.repository.*;
+import com.inetz.googlesheetleadsync.security.AccessService;
+import com.inetz.googlesheetleadsync.service.LeadFollowUpService;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class LeadFollowUpServiceImpl
+        implements LeadFollowUpService {
+
+    private final LeadFollowUpRepository repository;
+    private final LeadRepository leadRepository;
+    private final CounsellorRepository counsellorRepository;
+    private final AccessService accessService;
+
+    public LeadFollowUpServiceImpl(
+            LeadFollowUpRepository repository,
+            LeadRepository leadRepository,
+            CounsellorRepository counsellorRepository,
+            AccessService accessService) {
+
+        this.repository = repository;
+        this.leadRepository = leadRepository;
+        this.counsellorRepository = counsellorRepository;
+        this.accessService = accessService;
+    }
+
+    // ========================================
+    // COMMON METHODS
+    // ========================================
+
+    private LeadFollowUp find(Long id) {
+
+        return repository.findById(id).orElseThrow(() ->
+            new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Follow-up not found"
+            )
+        );
+    }
+
+    private Lead findLead(Long id) {
+
+        return leadRepository.findById(id).orElseThrow(() ->
+            new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Lead not found"
+            )
+        );
+    }
+
+    private Counsellor findCounsellor(Long id) {
+
+        return counsellorRepository.findById(id)
+            .orElseThrow(() ->
+                new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Counsellor not found"
+                )
+            );
+    }
+
+    private LeadFollowUpModel toModel(LeadFollowUp f) {
+
+        LeadFollowUpModel m = new LeadFollowUpModel();
+
+        m.setId(f.getId());
+
+        m.setLeadId(f.getLead().getId());
+
+        m.setAssignedTo(
+            f.getAssignedTo().getId()
+        );
+
+        m.setType(f.getType());
+        m.setScheduledAt(f.getScheduledAt());
+        m.setStatus(f.getStatus());
+        m.setRemarks(f.getRemarks());
+
+        m.setLeadStageAtTime(
+            f.getLeadStageAtTime()
+        );
+
+        m.setCreatedAt(f.getCreatedAt());
+        m.setUpdatedAt(f.getUpdatedAt());
+        m.setCompletedAt(f.getCompletedAt());
+
+        m.setCompletedBy(
+            f.getCompletedBy() == null
+                ? null
+                : f.getCompletedBy().getId()
+        );
+
+        m.setOutcome(f.getOutcome());
+
+        return m;
+    }
+
+    // ========================================
+    // 1. CREATE FOLLOW-UP
+    // ========================================
+
+    @Override
+    @Transactional
+    public LeadFollowUpModel create(
+            LeadFollowUpModel m) {
+
+        if (m.getLeadId() == null) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "leadId required"
+            );
+        }
+
+        Lead lead = findLead(m.getLeadId());
+
+        if (lead.getAssignedCounsellor() == null) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Assign a counsellor before creating follow-up"
+            );
+        }
+
+        if (m.getType() == null ||
+                m.getType().isBlank()) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "type required"
+            );
+        }
+
+        LeadFollowUp f = new LeadFollowUp();
+
+        f.setLead(lead);
+
+        // Always use the lead's assigned counsellor.
+        f.setAssignedTo(
+            lead.getAssignedCounsellor()
+        );
+
+        f.setType(m.getType());
+        f.setScheduledAt(m.getScheduledAt());
+        f.setStatus("PENDING");
+        f.setRemarks(m.getRemarks());
+        f.setLeadStageAtTime(lead.getLeadStage());
+
+        return toModel(
+            repository.saveAndFlush(f)
+        );
+    }
+
+    // ========================================
+    // 2. GET ALL FOLLOW-UPS
+    // ========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LeadFollowUpModel> getAll() {
+
+        return repository.findAll()
+            .stream()
+            .map(this::toModel)
+            .toList();
+    }
+
+    // ========================================
+    // 3. GET FOLLOW-UP BY ID
+    // ========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public LeadFollowUpModel getById(Long id) {
+
+        return toModel(find(id));
+    }
+
+    // ========================================
+    // 4. GET FOLLOW-UPS BY LEAD
+    // ========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LeadFollowUpModel> getByLead(
+            Long leadId) {
+
+        return repository
+            .findByLead_IdOrderByCreatedAtDesc(leadId)
+            .stream()
+            .map(this::toModel)
+            .toList();
+    }
+
+    // ========================================
+    // 5. GET FOLLOW-UPS BY COUNSELLOR
+    // ========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LeadFollowUpModel> getByCounsellor(
+            Long counsellorId) {
+
+        return repository
+            .findByAssignedTo_IdOrderByScheduledAtAsc(
+                counsellorId
+            )
+            .stream()
+            .map(this::toModel)
+            .toList();
+    }
+
+    // ========================================
+    // 6. UPDATE FOLLOW-UP
+    // ========================================
+
+    @Override
+    @Transactional
+    public LeadFollowUpModel update(
+            Long id,
+            LeadFollowUpModel m) {
+
+        LeadFollowUp f = find(id);
+
+        if (m.getStatus() != null) {
+
+            String requested = m.getStatus()
+                .trim()
+                .toUpperCase(Locale.ROOT);
+
+            if (!requested.equals("PENDING")
+                    && !requested.equals("COMPLETED")
+                    && !requested.equals("CANCELLED")) {
+
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid status"
+                );
+            }
+
+            if (!"PENDING".equalsIgnoreCase(f.getStatus())
+                    && !f.getStatus().equalsIgnoreCase(requested)) {
+
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Completed or cancelled follow-up cannot be reopened"
+                );
+            }
+
+            f.setStatus(requested);
+
+            if (requested.equals("COMPLETED")
+                    && f.getCompletedAt() == null) {
+
+                if (m.getCompletedBy() == null) {
+
+                    throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "completedBy required"
+                    );
+                }
+
+                Counsellor performer =
+                    findCounsellor(m.getCompletedBy());
+
+                if (!performer.getId().equals(
+                        f.getAssignedTo().getId())) {
+
+                    throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "completedBy must match assigned counsellor"
+                    );
+                }
+
+                f.setCompletedAt(
+                    LocalDateTime.now(
+                        ZoneId.of("Asia/Kolkata")
+                    )
+                );
+
+                f.setCompletedBy(performer);
+            }
+        }
+
+        if (m.getType() != null) {
+            f.setType(m.getType());
+        }
+
+        if (m.getScheduledAt() != null) {
+            f.setScheduledAt(m.getScheduledAt());
+        }
+
+        if (m.getRemarks() != null) {
+            f.setRemarks(m.getRemarks());
+        }
+
+        if (m.getOutcome() != null) {
+            f.setOutcome(m.getOutcome());
+        }
+
+        // Keep lead-stage snapshot unchanged.
+        // Keep assignedTo unchanged.
+
+        return toModel(
+            repository.saveAndFlush(f)
+        );
+    }
+
+    // ========================================
+    // 7. DELETE FOLLOW-UP
+    // ========================================
+
+    @Override
+    @Transactional
+    public void delete(Long id) {
+
+        LeadFollowUp f = find(id);
+
+        if ("COMPLETED".equalsIgnoreCase(
+                f.getStatus())) {
+
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Completed follow-up history cannot be deleted"
+            );
+        }
+
+        repository.delete(f);
+    }
+
+    // ========================================
+    // 8. AUTOMATIC TODAY'S FOLLOW-UPS
+    // ADMIN / SUPER_ADMIN / COUNSELLOR
+    // ========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(
+        "hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')"
+    )
+    public List<LeadFollowUpModel>
+            getTodayScheduledFollowUps() {
+
+        // Automatically calculate today's date
+        // using Indian Standard Time.
+        LocalDate today = LocalDate.now(
+            ZoneId.of("Asia/Kolkata")
+        );
+
+        LocalDateTime start =
+            today.atStartOfDay();
+
+        LocalDateTime end =
+            today.plusDays(1).atStartOfDay();
+
+        Authentication authentication =
+            SecurityContextHolder.getContext()
+                .getAuthentication();
+
+        if (authentication == null) {
+
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Authentication required"
+            );
+        }
+
+        boolean isAdmin = authentication
+            .getAuthorities()
+            .stream()
+            .anyMatch(authority ->
+                authority.getAuthority()
+                    .equals("ROLE_ADMIN")
+                ||
+                authority.getAuthority()
+                    .equals("ROLE_SUPER_ADMIN")
+            );
+
+        List<LeadFollowUp> followUps;
+
+        if (isAdmin) {
+
+            // SUPER_ADMIN / ADMIN
+            // Get all pending follow-ups due today.
+            followUps = repository
+                .findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseOrderByScheduledAtAsc(
+                    start,
+                    end,
+                    "PENDING"
+                );
+
+        } else {
+
+            // COUNSELLOR
+            // Get only their own assigned follow-ups.
+            User user = accessService.currentUser();
+
+            if (user.getCounsellor() == null) {
+
+                throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Counsellor account is not linked"
+                );
+            }
+
+            Long counsellorId =
+                user.getCounsellor().getId();
+
+            followUps = repository
+                .findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseAndAssignedTo_IdOrderByScheduledAtAsc(
+                    start,
+                    end,
+                    "PENDING",
+                    counsellorId
+                );
+        }
+
+        return followUps
+            .stream()
+            .map(this::toModel)
+            .toList();
+    }
+}

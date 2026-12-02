@@ -1,0 +1,220 @@
+
+package com.inetz.googlesheetleadsync.controller;
+
+import java.util.List;
+import java.util.Set;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.inetz.googlesheetleadsync.model.ApiResponse;
+import com.inetz.googlesheetleadsync.model.LeadModel;
+import com.inetz.googlesheetleadsync.service.LeadService;
+
+@RestController
+@RequestMapping("/api/leads")
+public class LeadController {
+
+    private final LeadService service;
+
+    @Value("${leads.webhook.secret}")
+    private String webhookSecret;
+
+    private static final String SPREADSHEET_ID =
+        "19eqTCATcP8qAb9C8J2nTM0fQ2WY7hbFR7GuY15BZLyE";
+
+    private static final Set<String> ALLOWED_SHEETS =
+        Set.of("whatsapp", "instagram", "internshipsite");
+
+    public LeadController(LeadService service) {
+        this.service = service;
+    }
+
+    // =========================================
+    // 1. GOOGLE SHEET LEAD SYNC
+    // =========================================
+
+    @PostMapping("/google-sheet")
+    public ResponseEntity<String> googleSheet(
+            @RequestHeader("X-Webhook-Secret") String secret,
+            @RequestBody LeadModel model) {
+
+        if (!webhookSecret.equals(secret)) {
+
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Invalid webhook secret"
+            );
+        }
+
+        if (model == null
+                || !SPREADSHEET_ID.equals(
+                    model.getSpreadsheetId())
+                || model.getSheetName() == null
+                || !ALLOWED_SHEETS.contains(
+                    model.getSheetName())) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid spreadsheet or tab"
+            );
+        }
+
+        // Keep String response for existing Apps Script.
+        return ResponseEntity.ok(
+            service.saveFromGoogleSheet(model)
+        );
+    }
+
+    // =========================================
+    // 2. CREATE LEAD
+    // =========================================
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ResponseEntity<ApiResponse<LeadModel>> create(
+            @RequestBody LeadModel model) {
+
+        LeadModel saved = service.createLead(model);
+
+        return ResponseEntity
+            .status(HttpStatus.CREATED)
+            .body(ApiResponse.success(
+                "Lead created successfully",
+                saved
+            ));
+    }
+
+    // =========================================
+    // 3. GET ALL LEADS
+    // =========================================
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ResponseEntity<ApiResponse<List<LeadModel>>> getAll() {
+
+        return ResponseEntity.ok(
+            ApiResponse.success(
+                "Leads fetched successfully",
+                service.getAllLeads()
+            )
+        );
+    }
+
+    // =========================================
+    // 4. GET UNASSIGNED LEADS
+    // =========================================
+
+    @GetMapping("/unassigned")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ResponseEntity<ApiResponse<List<LeadModel>>> unassigned() {
+
+        return ResponseEntity.ok(
+            ApiResponse.success(
+                "Unassigned leads fetched successfully",
+                service.getUnassignedLeads()
+            )
+        );
+    }
+
+    // =========================================
+    // 5. GET LEADS BY COUNSELLOR
+    // =========================================
+
+    @GetMapping("/counsellor/{counsellorId}")
+    @PreAuthorize(
+        "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+        "(hasAuthority('LEAD_VIEW') and " +
+        "@accessService.canAccessCounsellor(#p0))"
+    )
+    public ResponseEntity<ApiResponse<List<LeadModel>>> byCounsellor(
+            @PathVariable Long counsellorId) {
+
+        return ResponseEntity.ok(
+            ApiResponse.success(
+                "Counsellor leads fetched successfully",
+                service.getLeadsByCounsellor(counsellorId)
+            )
+        );
+    }
+
+    // =========================================
+    // 6. GET LEAD BY ID
+    // =========================================
+
+    @GetMapping("/{id}")
+    @PreAuthorize(
+        "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+        "(hasAuthority('LEAD_VIEW') and " +
+        "@accessService.canAccessLead(#p0))"
+    )
+    public ResponseEntity<ApiResponse<LeadModel>> getById(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(
+            ApiResponse.success(
+                "Lead fetched successfully",
+                service.getLeadById(id)
+            )
+        );
+    }
+
+    // =========================================
+    // 7. UPDATE LEAD
+    // =========================================
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ResponseEntity<ApiResponse<LeadModel>> update(
+            @PathVariable Long id,
+            @RequestBody LeadModel model) {
+
+        return ResponseEntity.ok(
+            ApiResponse.success(
+                "Lead updated successfully",
+                service.updateLead(id, model)
+            )
+        );
+    }
+
+    // =========================================
+    // 8. REASSIGN LEAD
+    // =========================================
+
+    @PutMapping("/{id}/reassign/{counsellorId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ResponseEntity<ApiResponse<LeadModel>> reassign(
+            @PathVariable Long id,
+            @PathVariable Long counsellorId) {
+
+        return ResponseEntity.ok(
+            ApiResponse.success(
+                "Lead reassigned successfully",
+                service.reassignLead(id, counsellorId)
+            )
+        );
+    }
+
+    // =========================================
+    // 9. DELETE LEAD
+    // =========================================
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> delete(
+            @PathVariable Long id) {
+
+        service.deleteLead(id);
+
+        return ResponseEntity.ok(
+            ApiResponse.<Void>success(
+                "Lead deleted successfully",
+                null
+            )
+        );
+    }
+}

@@ -1,0 +1,8 @@
+package com.inetz.googlesheetleadsync.service;
+
+import java.util.Map;
+
+public interface DashboardService {
+
+    Map<String, Object> getOverview();
+}

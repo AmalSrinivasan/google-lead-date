@@ -1,0 +1,30 @@
+
+package com.inetz.googlesheetleadsync.entity;
+
+public enum Permission {
+    LEAD_VIEW,
+    LEAD_CREATE,
+    LEAD_UPDATE,
+    LEAD_DELETE,
+    LEAD_ASSIGN,
+    LEAD_TRANSFER,
+
+    COUNSELLOR_VIEW,
+    COUNSELLOR_CREATE,
+    COUNSELLOR_UPDATE,
+    COUNSELLOR_DELETE,
+
+    FOLLOWUP_VIEW,
+    FOLLOWUP_CREATE,
+    FOLLOWUP_UPDATE,
+    FOLLOWUP_DELETE,
+
+    EMAIL_VIEW,
+    EMAIL_SEND,
+
+    ANALYTICS_VIEW,
+    AI_ASSISTANT_USE,
+
+    USER_VIEW,
+    USER_MANAGE
+}
