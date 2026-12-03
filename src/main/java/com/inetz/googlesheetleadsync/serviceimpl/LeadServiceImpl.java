@@ -1,7 +1,6 @@
 
 package com.inetz.googlesheetleadsync.serviceimpl;
 
-import org.springframework.data.domain.Pageable;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -9,46 +8,62 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.inetz.googlesheetleadsync.entity.Counsellor;
+import com.inetz.googlesheetleadsync.entity.User;
 import com.inetz.googlesheetleadsync.entity.Lead;
 import com.inetz.googlesheetleadsync.entity.LeadFollowUp;
+import com.inetz.googlesheetleadsync.entity.Role;
+
 import com.inetz.googlesheetleadsync.model.LeadModel;
-import com.inetz.googlesheetleadsync.repository.CounsellorRepository;
+
+import com.inetz.googlesheetleadsync.repository.UserRepository;
 import com.inetz.googlesheetleadsync.repository.LeadFollowUpRepository;
 import com.inetz.googlesheetleadsync.repository.LeadRepository;
+
+import com.inetz.googlesheetleadsync.security.AccessService;
 import com.inetz.googlesheetleadsync.service.LeadService;
 
 @Service
 public class LeadServiceImpl implements LeadService {
 
     private final LeadRepository leadRepository;
-    private final CounsellorRepository counsellorRepository;
+    private final UserRepository counsellorRepository;
     private final LeadFollowUpRepository followUpRepository;
+    private final AccessService accessService;
 
     private static final DateTimeFormatter FORMAT =
         DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
 
     public LeadServiceImpl(
             LeadRepository leadRepository,
-            CounsellorRepository counsellorRepository,
-            LeadFollowUpRepository followUpRepository) {
+            UserRepository counsellorRepository,
+            LeadFollowUpRepository followUpRepository,
+            AccessService accessService) {
 
         this.leadRepository = leadRepository;
         this.counsellorRepository = counsellorRepository;
         this.followUpRepository = followUpRepository;
+        this.accessService = accessService;
     }
 
+    // =========================================
+    // 1. DATE VALIDATION
+    // =========================================
+
     private LocalDateTime parseDate(String text) {
+
         if (text == null || text.isBlank()) {
             return LocalDateTime.now();
         }
+
         try {
             return LocalDateTime.parse(text, FORMAT);
         } catch (Exception e) {
@@ -59,10 +74,16 @@ public class LeadServiceImpl implements LeadService {
         }
     }
 
+    // =========================================
+    // 2. PHONE VALIDATION
+    // =========================================
+
     private String normalizePhone(String phone) {
+
         if (phone == null || phone.isBlank()) {
             throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Phone required"
+                HttpStatus.BAD_REQUEST,
+                "Phone required"
             );
         }
 
@@ -82,13 +103,65 @@ public class LeadServiceImpl implements LeadService {
         return value;
     }
 
+    // =========================================
+    // 3. FIND LEAD
+    // =========================================
+
     private Lead findLead(Long id) {
-        return leadRepository.findById(id).orElseThrow(() ->
-            new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Lead not found"
-            )
-        );
+
+        return leadRepository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Lead not found"
+            ));
     }
+
+    // =========================================
+    // 4. CHECK LEAD UPDATE ACCESS
+    // =========================================
+
+    private void checkLeadUpdateAccess(Lead lead) {
+
+        User loggedInUser = accessService.currentUser();
+
+        if (loggedInUser == null || !loggedInUser.isActive()) {
+            throw new AccessDeniedException(
+                "Active user account required"
+            );
+        }
+
+        Role role = loggedInUser.getRole();
+
+        // ADMIN and SUPER_ADMIN can update any lead.
+        if (role == Role.SUPER_ADMIN ||
+                role == Role.ADMIN) {
+            return;
+        }
+
+        // Only COUNSELLOR may use the ownership rule.
+        if (role != Role.COUNSELLOR) {
+            throw new AccessDeniedException(
+                "You are not authorized to update leads"
+            );
+        }
+
+        // Read assignment from database, not request body.
+        User assigned = lead.getAssignedCounsellor();
+
+        if (assigned == null ||
+                !assigned.getId().equals(
+                    loggedInUser.getId()
+                )) {
+
+            throw new AccessDeniedException(
+                "You cannot update another counsellor's lead"
+            );
+        }
+    }
+
+    // =========================================
+    // 5. MODEL TO ENTITY
+    // =========================================
 
     private Lead toEntity(LeadModel model) {
 
@@ -102,7 +175,9 @@ public class LeadServiceImpl implements LeadService {
         lead.setPhone(normalizePhone(model.getPhone()));
         lead.setEmail(model.getEmail());
         lead.setCourse(model.getCourse());
-        lead.setLeadCreatedAt(parseDate(model.getLeadCreatedAt()));
+        lead.setLeadCreatedAt(
+            parseDate(model.getLeadCreatedAt())
+        );
 
         lead.setCity(model.getCity());
         lead.setCollege(model.getCollege());
@@ -116,29 +191,36 @@ public class LeadServiceImpl implements LeadService {
         );
 
         lead.setLearningMode(model.getLearningMode());
+
         lead.setPrimaryCourse(
             model.getPrimaryCourse() != null
                 ? model.getPrimaryCourse()
                 : model.getCourse()
         );
+
         lead.setSecondaryCourse(model.getSecondaryCourse());
 
         lead.setLeadStage(
             model.getLeadStage() != null
-                ? model.getLeadStage() : "NEW"
+                ? model.getLeadStage()
+                : "NEW"
         );
 
         lead.setWhatsappConsent(
             Boolean.TRUE.equals(model.getWhatsappConsent())
         );
+
         lead.setEmailConsent(
             Boolean.TRUE.equals(model.getEmailConsent())
         );
 
-        // Ignore client-supplied assignedTo.
         // Assignment is performed by the server.
         return lead;
     }
+
+    // =========================================
+    // 6. ENTITY TO MODEL
+    // =========================================
 
     private LeadModel toModel(Lead lead) {
 
@@ -169,7 +251,6 @@ public class LeadServiceImpl implements LeadService {
         model.setLearningMode(lead.getLearningMode());
         model.setPrimaryCourse(lead.getPrimaryCourse());
         model.setSecondaryCourse(lead.getSecondaryCourse());
-
         model.setLeadStage(lead.getLeadStage());
 
         model.setAssignedTo(
@@ -186,21 +267,24 @@ public class LeadServiceImpl implements LeadService {
         return model;
     }
 
-    // Automatic assignment for new leads only
+    // =========================================
+    // 7. AUTOMATIC LEAD ASSIGNMENT
+    // =========================================
+
     private void autoAssign(Lead lead) {
 
         if (lead.getAssignedCounsellor() != null) {
             return;
         }
 
-        List<Counsellor> available =
+        List<User> available =
             counsellorRepository.lockEligibleCounsellors();
 
         if (available.isEmpty()) {
-            return; // Remains unassigned
+            return;
         }
 
-        Counsellor selected = available.get(0);
+        User selected = available.get(0);
 
         lead.setAssignedCounsellor(selected);
         selected.setLastAssignedAt(LocalDateTime.now());
@@ -208,14 +292,19 @@ public class LeadServiceImpl implements LeadService {
         counsellorRepository.save(selected);
     }
 
+    // =========================================
+    // 8. GOOGLE SHEET LEAD SYNC
+    // =========================================
+
     @Override
     @Transactional
     public String saveFromGoogleSheet(LeadModel model) {
 
         if (model.getLeadId() == null ||
-            model.getLeadId().isBlank()) {
+                model.getLeadId().isBlank()) {
             throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Lead ID required"
+                HttpStatus.BAD_REQUEST,
+                "Lead ID required"
             );
         }
 
@@ -233,21 +322,27 @@ public class LeadServiceImpl implements LeadService {
         autoAssign(lead);
 
         leadRepository.saveAndFlush(lead);
+
         return "SAVED";
     }
+
+    // =========================================
+    // 9. CREATE LEAD
+    // =========================================
 
     @Override
     @Transactional
     public LeadModel createLead(LeadModel model) {
 
         if (model.getLeadId() == null ||
-            model.getLeadId().isBlank()) {
+                model.getLeadId().isBlank()) {
             model.setLeadId(UUID.randomUUID().toString());
         }
 
         if (leadRepository.existsByLeadId(model.getLeadId())) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT, "Lead ID already exists"
+                HttpStatus.CONFLICT,
+                "Lead ID already exists"
             );
         }
 
@@ -255,7 +350,8 @@ public class LeadServiceImpl implements LeadService {
 
         if (leadRepository.existsByPhone(model.getPhone())) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT, "Phone already exists"
+                HttpStatus.CONFLICT,
+                "Phone already exists"
             );
         }
 
@@ -265,36 +361,69 @@ public class LeadServiceImpl implements LeadService {
         return toModel(leadRepository.saveAndFlush(lead));
     }
 
+    // =========================================
+    // 10. GET ALL LEADS
+    // =========================================
+
     @Override
     @Transactional(readOnly = true)
     public List<LeadModel> getAllLeads() {
+
         return leadRepository.findAll()
-            .stream().map(this::toModel).toList();
+            .stream()
+            .map(this::toModel)
+            .toList();
     }
+
+    // =========================================
+    // 11. GET LEAD BY ID
+    // =========================================
 
     @Override
     @Transactional(readOnly = true)
     public LeadModel getLeadById(Long id) {
+
         return toModel(findLead(id));
     }
 
+    // =========================================
+    // 12. UPDATE LEAD WITH OWNERSHIP CHECK
+    // =========================================
+
     @Override
     @Transactional
-    public LeadModel updateLead(Long id, LeadModel model) {
+    public LeadModel updateLead(
+            Long id,
+            LeadModel model) {
 
         Lead lead = findLead(id);
+
+        // SECURITY CHECK:
+        // User can update only assigned leads.
+        checkLeadUpdateAccess(lead);
+
+        if (model == null) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Lead request body is required"
+            );
+        }
 
         if (model.getName() != null)
             lead.setName(model.getName());
 
         if (model.getPhone() != null) {
+
             String phone = normalizePhone(model.getPhone());
 
-            if (leadRepository.existsByPhoneAndIdNot(phone, id)) {
+            if (leadRepository.existsByPhoneAndIdNot(
+                    phone, id)) {
                 throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Phone already exists"
+                    HttpStatus.CONFLICT,
+                    "Phone already exists"
                 );
             }
+
             lead.setPhone(phone);
         }
 
@@ -337,24 +466,31 @@ public class LeadServiceImpl implements LeadService {
         if (model.getEmailConsent() != null)
             lead.setEmailConsent(model.getEmailConsent());
 
-        // Existing counsellor assignment is preserved.
-        return toModel(leadRepository.saveAndFlush(lead));
+        // Counsellors cannot change assignedTo.
+        // Reassignment uses a separate ADMIN-only API.
+
+        return toModel(
+            leadRepository.saveAndFlush(lead)
+        );
     }
+
+    // =========================================
+    // 13. SINGLE LEAD REASSIGNMENT
+    // =========================================
 
     @Override
     @Transactional
     public LeadModel reassignLead(
-            Long id, Long counsellorId) {
+            Long id,
+            Long counsellorId) {
 
         Lead lead = findLead(id);
 
-        Counsellor target = counsellorRepository
-            .findById(counsellorId)
-            .orElseThrow(() ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Counsellor not found"
-                )
-            );
+        User target = counsellorRepository.findByIdAndRole(counsellorId, Role.COUNSELLOR)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "User not found"
+            ));
 
         if (!target.isActive()) {
             throw new ResponseStatusException(
@@ -365,10 +501,11 @@ public class LeadServiceImpl implements LeadService {
 
         lead.setAssignedCounsellor(target);
 
-        // Move pending follow-ups only.
-        // Completed follow-ups retain their original counsellor.
         List<LeadFollowUp> pending = followUpRepository
-            .findByLead_IdAndStatusIgnoreCase(id, "PENDING");
+            .findByLead_IdAndStatusIgnoreCase(
+                id,
+                "PENDING"
+            );
 
         for (LeadFollowUp followUp : pending) {
             followUp.setAssignedTo(target);
@@ -376,8 +513,14 @@ public class LeadServiceImpl implements LeadService {
 
         followUpRepository.saveAll(pending);
 
-        return toModel(leadRepository.saveAndFlush(lead));
+        return toModel(
+            leadRepository.saveAndFlush(lead)
+        );
     }
+
+    // =========================================
+    // 14. GET LEADS BY COUNSELLOR
+    // =========================================
 
     @Override
     @Transactional(readOnly = true)
@@ -386,8 +529,14 @@ public class LeadServiceImpl implements LeadService {
 
         return leadRepository
             .findByAssignedCounsellor_Id(counsellorId)
-            .stream().map(this::toModel).toList();
+            .stream()
+            .map(this::toModel)
+            .toList();
     }
+
+    // =========================================
+    // 15. GET UNASSIGNED LEADS
+    // =========================================
 
     @Override
     @Transactional(readOnly = true)
@@ -395,8 +544,14 @@ public class LeadServiceImpl implements LeadService {
 
         return leadRepository
             .findByAssignedCounsellorIsNull()
-            .stream().map(this::toModel).toList();
+            .stream()
+            .map(this::toModel)
+            .toList();
     }
+
+    // =========================================
+    // 16. DELETE LEAD
+    // =========================================
 
     @Override
     @Transactional
@@ -414,168 +569,159 @@ public class LeadServiceImpl implements LeadService {
         leadRepository.delete(lead);
     }
 
+    // =========================================
+    // 17. BULK TRANSFER ALL LEADS
+    // =========================================
 
+    @Override
+    @Transactional
+    public Map<String, Object> bulkTransferLeads(
+            Long fromCounsellorId,
+            List<Long> toCounsellorIds) {
 
-@Override
-@Transactional
-public Map<String, Object> bulkTransferLeads(
-        Long fromCounsellorId,
-        List<Long> toCounsellorIds) {
+        if (fromCounsellorId == null ||
+                toCounsellorIds == null ||
+                toCounsellorIds.isEmpty()) {
 
-    // 1. Validate request
-    if (fromCounsellorId == null ||
-            toCounsellorIds == null ||
-            toCounsellorIds.isEmpty()) {
-
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Source and destination counsellor IDs are required"
-        );
-    }
-
-    // 2. Validate leaving counsellor
-    Counsellor fromCounsellor = counsellorRepository
-        .findById(fromCounsellorId)
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND,
-            "Leaving counsellor not found"
-        ));
-
-    // 3. Validate destination IDs
-    if (toCounsellorIds.stream().anyMatch(
-            id -> id == null ||
-                  id.equals(fromCounsellorId))) {
-
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Invalid destination counsellor ID"
-        );
-    }
-
-    if (toCounsellorIds.stream().distinct().count()
-            != toCounsellorIds.size()) {
-
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Duplicate destination counsellor IDs are not allowed"
-        );
-    }
-
-    // 4. Check destination counsellors are active
-    List<Counsellor> destinations = new ArrayList<>();
-
-    for (Long id : toCounsellorIds) {
-
-        Counsellor counsellor = counsellorRepository
-            .findById(id)
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Destination counsellor not found: " + id
-            ));
-
-        if (!counsellor.isActive()) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Destination counsellor is inactive: " + id
+                "Source and destination counsellor IDs are required"
             );
         }
 
-        destinations.add(counsellor);
-    }
+        User fromCounsellor = counsellorRepository.findByIdAndRole(fromCounsellorId, Role.COUNSELLOR)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Leaving counsellor not found"
+            ));
 
-    // 5. Fetch ALL assigned leads
-    List<Lead> leads = leadRepository
-        .findByAssignedCounsellor_IdOrderByIdAsc(
-            fromCounsellor.getId()
-        );
+        if (toCounsellorIds.stream().anyMatch(
+                id -> id == null ||
+                    id.equals(fromCounsellorId))) {
 
-    // 6. Transfer leads (single or round-robin)
-    int index = 0;
-
-    for (Lead lead : leads) {
-
-        Counsellor destination =
-            destinations.get(index % destinations.size());
-
-        lead.setAssignedCounsellor(destination);
-
-        // Transfer pending follow-ups with the lead
-        List<LeadFollowUp> followUps =
-            followUpRepository
-                .findByLead_IdOrderByCreatedAtDesc(
-                    lead.getId()
-                );
-
-        for (LeadFollowUp followUp : followUps) {
-
-            if ("PENDING".equalsIgnoreCase(
-                    followUp.getStatus())) {
-
-                followUp.setAssignedTo(destination);
-            }
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid destination counsellor ID"
+            );
         }
 
-        index++;
+        if (toCounsellorIds.stream().distinct().count()
+                != toCounsellorIds.size()) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Duplicate destination counsellor IDs are not allowed"
+            );
+        }
+
+        List<User> destinations = new ArrayList<>();
+
+        for (Long id : toCounsellorIds) {
+
+            User counsellor = counsellorRepository.findByIdAndRole(id, Role.COUNSELLOR)
+                .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Destination counsellor not found: " + id
+                ));
+
+            if (!counsellor.isActive()) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Destination counsellor is inactive: " + id
+                );
+            }
+
+            destinations.add(counsellor);
+        }
+
+        List<Lead> leads = leadRepository
+            .findByAssignedCounsellor_IdOrderByIdAsc(
+                fromCounsellor.getId()
+            );
+
+        int index = 0;
+
+        for (Lead lead : leads) {
+
+            User destination =
+                destinations.get(index % destinations.size());
+
+            lead.setAssignedCounsellor(destination);
+
+            List<LeadFollowUp> followUps =
+                followUpRepository
+                    .findByLead_IdOrderByCreatedAtDesc(
+                        lead.getId()
+                    );
+
+            for (LeadFollowUp followUp : followUps) {
+
+                if ("PENDING".equalsIgnoreCase(
+                        followUp.getStatus())) {
+
+                    followUp.setAssignedTo(destination);
+                }
+            }
+
+            index++;
+        }
+
+        leadRepository.saveAllAndFlush(leads);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+
+        result.put("fromCounsellorId", fromCounsellorId);
+        result.put(
+            "transferredToCounsellorIds",
+            toCounsellorIds
+        );
+
+        return result;
     }
 
-    // 7. Save leads; managed follow-ups are
-    // persisted through JPA dirty checking
-    leadRepository.saveAllAndFlush(leads);
+    // =========================================
+    // 18. GET ALL LEADS WITH PAGINATION
+    // =========================================
 
-    // 8. Return response without lead count
-    Map<String, Object> result = new LinkedHashMap<>();
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadModel> getAllLeads(
+            Pageable pageable) {
 
-    result.put("fromCounsellorId", fromCounsellorId);
-    result.put("transferredToCounsellorIds", toCounsellorIds);
+        return leadRepository
+            .findAll(pageable)
+            .map(this::toModel);
+    }
 
-    return result;
-}
+    // =========================================
+    // 19. GET UNASSIGNED LEADS WITH PAGINATION
+    // =========================================
 
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadModel> getUnassignedLeads(
+            Pageable pageable) {
 
-//=========================================
-//GET ALL LEADS WITH PAGINATION
-//=========================================
+        return leadRepository
+            .findByAssignedCounsellorIsNull(pageable)
+            .map(this::toModel);
+    }
 
-@Override
-@Transactional(readOnly = true)
-public Page<LeadModel> getAllLeads(
-     Pageable pageable) {
+    // =========================================
+    // 20. COUNSELLOR LEADS WITH PAGINATION
+    // =========================================
 
- return leadRepository
-     .findAll(pageable)
-     .map(this::toModel);
-}
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadModel> getLeadsByCounsellor(
+            Long counsellorId,
+            Pageable pageable) {
 
-//=========================================
-//GET UNASSIGNED LEADS WITH PAGINATION
-//=========================================
-
-@Override
-@Transactional(readOnly = true)
-public Page<LeadModel> getUnassignedLeads(
-     Pageable pageable) {
-
- return leadRepository
-     .findByAssignedCounsellorIsNull(pageable)
-     .map(this::toModel);
-}
-
-//=========================================
-//GET COUNSELLOR LEADS WITH PAGINATION
-//=========================================
-
-@Override
-@Transactional(readOnly = true)
-public Page<LeadModel> getLeadsByCounsellor(
-     Long counsellorId,
-     Pageable pageable) {
-
- return leadRepository
-     .findByAssignedCounsellor_Id(
-         counsellorId,
-         pageable
-     )
-     .map(this::toModel);
-}
-
+        return leadRepository
+            .findByAssignedCounsellor_Id(
+                counsellorId,
+                pageable
+            )
+            .map(this::toModel);
+    }
 }

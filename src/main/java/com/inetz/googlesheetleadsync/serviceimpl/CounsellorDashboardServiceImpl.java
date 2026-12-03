@@ -168,7 +168,8 @@ public class CounsellorDashboardServiceImpl
         List<Long> ids = jdbc.queryForList(
             """
             SELECT id
-            FROM counsellors
+            FROM users
+            WHERE role = 'COUNSELLOR'
             ORDER BY id
             """,
             Long.class
@@ -201,15 +202,15 @@ public class CounsellorDashboardServiceImpl
 
         User user = access.currentUser();
 
-        if (user.getCounsellor() == null) {
+        if (user.getRole() != com.inetz.googlesheetleadsync.entity.Role.COUNSELLOR) {
             throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
-                "Counsellor account is not linked"
+                "User account is not linked"
             );
         }
 
         return calculate(
-            user.getCounsellor().getId()
+            user.getId()
         );
     }
 
@@ -223,15 +224,15 @@ public class CounsellorDashboardServiceImpl
         if (counsellorId == null) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Counsellor ID is required"
+                "User ID is required"
             );
         }
 
         String counsellorName = jdbc.query(
             """
             SELECT name
-            FROM counsellors
-            WHERE id = ?
+            FROM users
+            WHERE role = 'COUNSELLOR' AND id = ?
             """,
             rs -> rs.next()
                 ? rs.getString("name")
@@ -242,14 +243,14 @@ public class CounsellorDashboardServiceImpl
         if (counsellorName == null) {
             throw new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
-                "Counsellor not found"
+                "User not found"
             );
         }
 
         // Discover lead-to-counsellor relationship.
         String leadCounsellorColumn = findRelationColumn(
             "leads",
-            "counsellors",
+            "users",
             "counsellor_id",
             "assigned_counsellor_id",
             "assigned_counsellor",

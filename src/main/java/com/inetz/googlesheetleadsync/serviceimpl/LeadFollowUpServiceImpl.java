@@ -30,13 +30,13 @@ public class LeadFollowUpServiceImpl
 
     private final LeadFollowUpRepository repository;
     private final LeadRepository leadRepository;
-    private final CounsellorRepository counsellorRepository;
+    private final UserRepository counsellorRepository;
     private final AccessService accessService;
 
     public LeadFollowUpServiceImpl(
             LeadFollowUpRepository repository,
             LeadRepository leadRepository,
-            CounsellorRepository counsellorRepository,
+            UserRepository counsellorRepository,
             AccessService accessService) {
 
         this.repository = repository;
@@ -69,13 +69,13 @@ public class LeadFollowUpServiceImpl
         );
     }
 
-    private Counsellor findCounsellor(Long id) {
+    private User findCounsellor(Long id) {
 
-        return counsellorRepository.findById(id)
+        return counsellorRepository.findByIdAndRole(id, Role.COUNSELLOR)
             .orElseThrow(() ->
                 new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Counsellor not found"
+                    "User not found"
                 )
             );
     }
@@ -281,7 +281,7 @@ public class LeadFollowUpServiceImpl
                     );
                 }
 
-                Counsellor performer =
+                User performer =
                     findCounsellor(m.getCompletedBy());
 
                 if (!performer.getId().equals(
@@ -440,16 +440,16 @@ public class LeadFollowUpServiceImpl
             // Get only their own assigned follow-ups.
             User user = accessService.currentUser();
 
-            if (user.getCounsellor() == null) {
+            if (user.getRole() != com.inetz.googlesheetleadsync.entity.Role.COUNSELLOR) {
 
                 throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Counsellor account is not linked"
+                    "User account is not linked"
                 );
             }
 
             Long counsellorId =
-                user.getCounsellor().getId();
+                user.getId();
 
             followUps = repository
                 .findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseAndAssignedTo_IdOrderByScheduledAtAsc(

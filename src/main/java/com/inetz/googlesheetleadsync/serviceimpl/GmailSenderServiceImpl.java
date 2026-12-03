@@ -254,7 +254,7 @@ public class GmailSenderServiceImpl implements GmailSenderService {
             if (followUp.getAssignedTo() == null) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Counsellor not assigned"
+                    "User not assigned"
                 );
             }
 

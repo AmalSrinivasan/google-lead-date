@@ -14,11 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.inetz.googlesheetleadsync.entity.Counsellor;
+import com.inetz.googlesheetleadsync.entity.User;
 import com.inetz.googlesheetleadsync.entity.Permission;
 import com.inetz.googlesheetleadsync.entity.Role;
-import com.inetz.googlesheetleadsync.entity.User;
-import com.inetz.googlesheetleadsync.repository.CounsellorRepository;
 import com.inetz.googlesheetleadsync.repository.UserRepository;
 import com.inetz.googlesheetleadsync.security.AccessService;
 import com.inetz.googlesheetleadsync.service.UserService;
@@ -28,18 +26,15 @@ import com.inetz.googlesheetleadsync.service.UserService;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository users;
-    private final CounsellorRepository counsellors;
     private final PasswordEncoder encoder;
     private final AccessService access;
 
     public UserServiceImpl(
             UserRepository users,
-            CounsellorRepository counsellors,
             PasswordEncoder encoder,
             AccessService access) {
 
         this.users = users;
-        this.counsellors = counsellors;
         this.encoder = encoder;
         this.access = access;
     }
@@ -57,10 +52,6 @@ public class UserServiceImpl implements UserService {
 
     private UserResponse response(User user) {
 
-        Long counsellorId =
-            user.getCounsellor() == null
-                ? null
-                : user.getCounsellor().getId();
 
         return new UserResponse(
             user.getId(),
@@ -68,8 +59,9 @@ public class UserServiceImpl implements UserService {
             user.getEmail(),
             user.getPhone(),
             user.getRole(),
-            counsellorId,
             user.isActive(),
+            user.isAutoAssignmentEnabled(),
+            user.getLastAssignedAt(),
             Set.copyOf(user.getPermissions())
         );
     }
@@ -218,59 +210,12 @@ public class UserServiceImpl implements UserService {
             );
         }
 
-        Counsellor counsellor = null;
-
-        if (req.role() == Role.COUNSELLOR) {
-
-            if (req.counsellorId() == null) {
-
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Counsellor ID is required"
-                );
-            }
-
-            counsellor = counsellors.findById(
-                req.counsellorId()
-            ).orElseThrow(() ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Counsellor not found"
-                )
-            );
-
-            if (!counsellor.isActive()) {
-
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Counsellor is inactive"
-                );
-            }
-
-            if (users.existsByCounsellor_Id(
-                    counsellor.getId())) {
-
-                throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Counsellor already has a login account"
-                );
-            }
-
-        } else if (req.counsellorId() != null) {
-
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Only COUNSELLOR can have counsellorId"
-            );
-        }
-
         User user = User.builder()
             .name(req.name().trim())
             .email(email)
             .password(encoder.encode(req.password()))
             .phone(req.phone())
             .role(req.role())
-            .counsellor(counsellor)
             .active(true)
             .tokenVersion(0)
             .build();
@@ -347,21 +292,6 @@ public class UserServiceImpl implements UserService {
      // Preserve existing role restrictions.
      checkManageRole(user.getRole());
 
-     // Update linked counsellor status.
-     if (user.getRole() == Role.COUNSELLOR) {
-
-         Counsellor counsellor = user.getCounsellor();
-
-         if (counsellor != null) {
-             counsellor.setActive(false);
-
-             // Stop automatic lead assignment.
-             counsellor.setAutoAssignmentEnabled(false);
-
-             counsellors.save(counsellor);
-         }
-     }
-
      if (user.isActive()) {
 
          user.setActive(false);
@@ -390,26 +320,6 @@ public class UserServiceImpl implements UserService {
      // Preserve existing role restrictions.
      checkManageRole(user.getRole());
 
-     // Update linked counsellor status.
-     if (user.getRole() == Role.COUNSELLOR) {
-
-         Counsellor counsellor = user.getCounsellor();
-
-         if (counsellor == null) {
-             throw new ResponseStatusException(
-                 HttpStatus.BAD_REQUEST,
-                 "Counsellor profile is not linked to this user"
-             );
-         }
-
-         counsellor.setActive(true);
-
-         // Re-enable automatic lead assignment.
-         counsellor.setAutoAssignmentEnabled(true);
-
-         counsellors.save(counsellor);
-     }
-
      if (!user.isActive()) {
 
          user.setActive(true);
@@ -423,4 +333,40 @@ public class UserServiceImpl implements UserService {
      return response(users.saveAndFlush(user));
  }
 
+
+    @Override
+    @Transactional
+    public UserResponse updateUser(Long id, UpdateUserRequest request) {
+        User user = findUser(id);
+        checkManageRole(user.getRole());
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User details required");
+        }
+        if (request.name() != null) {
+            if (request.name().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name required");
+            }
+            user.setName(request.name().trim());
+        }
+        if (request.email() != null) {
+            String email = request.email().trim().toLowerCase(Locale.ROOT);
+            if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid email address");
+            }
+            users.findByEmailIgnoreCase(email).filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered"); });
+            if (!email.equals(user.getEmail())) {
+                user.setEmail(email);
+                user.setTokenVersion(user.getTokenVersion() + 1);
+            }
+        }
+        if (request.phone() != null) user.setPhone(request.phone());
+        if (request.autoAssignmentEnabled() != null) {
+            if (user.getRole() != Role.COUNSELLOR) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignment settings require COUNSELLOR role");
+            }
+            user.setAutoAssignmentEnabled(request.autoAssignmentEnabled());
+        }
+        return response(users.saveAndFlush(user));
+    }
 }

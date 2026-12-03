@@ -88,7 +88,7 @@ public class LeadController {
     // =========================================
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')")
     public ResponseEntity<ApiResponse<LeadModel>> create(
             @RequestBody LeadModel model) {
 
@@ -150,7 +150,7 @@ public class LeadController {
 
         return ResponseEntity.ok(
             ApiResponse.success(
-                "Counsellor leads fetched successfully",
+                "User leads fetched successfully",
                 service.getLeadsByCounsellor(counsellorId, pageable)
             )
         );
@@ -181,19 +181,28 @@ public class LeadController {
     // 7. UPDATE LEAD
     // =========================================
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
-    public ResponseEntity<ApiResponse<LeadModel>> update(
-            @PathVariable Long id,
-            @RequestBody LeadModel model) {
 
-        return ResponseEntity.ok(
-            ApiResponse.success(
-                "Lead updated successfully",
-                service.updateLead(id, model)
-            )
-        );
-    }
+@PutMapping("/{id}")
+@PreAuthorize(
+    "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+    "(hasRole('COUNSELLOR') and " +
+    "hasAuthority('LEAD_UPDATE') and " +
+    "@accessService.canAccessLead(#p0))"
+)
+public ResponseEntity<ApiResponse<LeadModel>> update(
+        @PathVariable Long id,
+        @RequestBody LeadModel model) {
+
+    LeadModel updated = service.updateLead(id, model);
+
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            "Lead updated successfully",
+            updated
+        )
+    );
+}
+
 
     // =========================================
     // 8. REASSIGN LEAD

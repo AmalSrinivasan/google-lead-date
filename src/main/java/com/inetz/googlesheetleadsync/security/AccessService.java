@@ -64,16 +64,14 @@ public class AccessService {
 
         User user = currentUser();
 
-        if (user.getRole() != Role.COUNSELLOR ||
-            user.getCounsellor() == null ||
-            !user.getCounsellor().isActive()) {
+        if (user.getRole() != Role.COUNSELLOR) {
 
             throw new AccessDeniedException(
                 "Active counsellor account required"
             );
         }
 
-        return user.getCounsellor().getId();
+        return user.getId();
     }
 
     public boolean canAccessCounsellor(Long id) {

@@ -14,10 +14,6 @@ import lombok.*;
         @UniqueConstraint(
             name = "uk_users_email",
             columnNames = "email"
-        ),
-        @UniqueConstraint(
-            name = "uk_users_counsellor",
-            columnNames = "counsellor_id"
         )
     }
 )
@@ -48,13 +44,11 @@ public class User {
     @Column(nullable = false, length = 30)
     private Role role;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "counsellor_id",
-        foreignKey = @ForeignKey(
-            name = "fk_user_counsellor"
-        )
-    )
-    private Counsellor counsellor;
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean autoAssignmentEnabled = true;
+
+    private LocalDateTime lastAssignedAt;
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(

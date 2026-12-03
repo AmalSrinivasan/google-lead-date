@@ -31,7 +31,7 @@ public class LeadFollowUp {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assigned_to", nullable = false)
-    private Counsellor assignedTo;
+    private User assignedTo;
 
     // Call, WhatsApp, Email, Meeting
     @Column(nullable = false)
@@ -56,7 +56,7 @@ public class LeadFollowUp {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "completed_by")
-    private Counsellor completedBy;
+    private User completedBy;
 
     // Answered, Not Answered, Interested, etc.
     private String outcome;
@@ -77,9 +77,9 @@ public class LeadFollowUp {
     	
     }
 
-	public LeadFollowUp(Long id, Lead lead, Counsellor assignedTo, String type, LocalDateTime scheduledAt,
+	public LeadFollowUp(Long id, Lead lead, User assignedTo, String type, LocalDateTime scheduledAt,
 			String status, String remarks, String leadStageAtTime, LocalDateTime createdAt, LocalDateTime updatedAt,
-			LocalDateTime completedAt, Counsellor completedBy, String outcome) {
+			LocalDateTime completedAt, User completedBy, String outcome) {
 		super();
 		this.id = id;
 		this.lead = lead;
@@ -112,11 +112,11 @@ public class LeadFollowUp {
 		this.lead = lead;
 	}
 
-	public Counsellor getAssignedTo() {
+	public User getAssignedTo() {
 		return assignedTo;
 	}
 
-	public void setAssignedTo(Counsellor assignedTo) {
+	public void setAssignedTo(User assignedTo) {
 		this.assignedTo = assignedTo;
 	}
 
@@ -184,11 +184,11 @@ public class LeadFollowUp {
 		this.completedAt = completedAt;
 	}
 
-	public Counsellor getCompletedBy() {
+	public User getCompletedBy() {
 		return completedBy;
 	}
 
-	public void setCompletedBy(Counsellor completedBy) {
+	public void setCompletedBy(User completedBy) {
 		this.completedBy = completedBy;
 	}
 

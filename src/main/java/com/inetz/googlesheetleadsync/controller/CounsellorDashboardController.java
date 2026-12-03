@@ -59,7 +59,7 @@ public class CounsellorDashboardController {
 
         return ResponseEntity.ok(
             ApiResponse.success(
-                "Counsellor performance fetched successfully",
+                "User performance fetched successfully",
                 result
             )
         );

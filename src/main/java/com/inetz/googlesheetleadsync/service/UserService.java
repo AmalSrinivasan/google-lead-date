@@ -14,8 +14,7 @@ public interface UserService {
         String email,
         String password,
         String phone,
-        Role role,
-        Long counsellorId
+        Role role
     ) {}
 
     record UserResponse(
@@ -24,10 +23,16 @@ public interface UserService {
         String email,
         String phone,
         Role role,
-        Long counsellorId,
         boolean active,
+        boolean autoAssignmentEnabled,
+        java.time.LocalDateTime lastAssignedAt,
         Set<Permission> permissions
     ) {}
+
+    record UpdateUserRequest(String name, String email, String phone,
+                             Boolean autoAssignmentEnabled) {}
+
+    UserResponse updateUser(Long id, UpdateUserRequest request);
 
     UserResponse createUser(CreateUserRequest request);
 

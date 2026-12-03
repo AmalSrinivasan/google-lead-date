@@ -132,18 +132,6 @@ public class SecurityConfig {
                     "ADMIN"
                 )
 
-                // 6. Counsellor GET APIs
-                // @PreAuthorize validates own profile.
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/counsellors",
-                    "/api/counsellors/**"
-                ).hasAnyRole(
-                    "SUPER_ADMIN",
-                    "ADMIN",
-                    "COUNSELLOR"
-                )
-
                 // 7. Lead GET APIs
                 // @PreAuthorize validates lead ownership.
                 .requestMatchers(
@@ -178,22 +166,14 @@ public class SecurityConfig {
                     "COUNSELLOR"
                 )
 
-                // 10. Counsellor management writes
-                .requestMatchers(
-                    "/api/counsellors",
-                    "/api/counsellors/**"
-                ).hasAnyRole(
-                    "SUPER_ADMIN",
-                    "ADMIN"
-                )
-
                 // 11. Lead management writes
                 .requestMatchers(
                     "/api/leads",
                     "/api/leads/**"
                 ).hasAnyRole(
                     "SUPER_ADMIN",
-                    "ADMIN"
+                    "ADMIN",
+                    "COUNSELLOR"
                 )
 
                 // 12. Follow-up writes
@@ -202,7 +182,8 @@ public class SecurityConfig {
                     "/api/follow-ups/**"
                 ).hasAnyRole(
                     "SUPER_ADMIN",
-                    "ADMIN"
+                    "ADMIN",
+                    "COUNSELLOR"
                 )
 
                 // 13. Gmail sending
@@ -234,7 +215,7 @@ public class SecurityConfig {
                 			"ADMIN"
                 	)
                   
-             //17 Counsellor's own dashboard
+             //17 User's own dashboard
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/dashboard/my-performance"

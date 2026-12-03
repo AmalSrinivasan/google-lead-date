@@ -35,7 +35,7 @@ public class AnalyticsTools implements LmsTool {
             - Total lead counts
             - Course-wise analysis
             - Source-wise analysis
-            - Counsellor-wise lead performance
+            - User-wise lead performance
             - Enrolled lead counts
             - Supported conversion percentages
             - Follow-up statistics

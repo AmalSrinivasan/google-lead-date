@@ -31,10 +31,10 @@ public class CounsellorTools implements LmsTool {
             Search and analyze counsellors.
 
             Use for:
-            - Counsellor names and IDs
+            - User names and IDs
             - Active counsellors
             - Auto-assignment status
-            - Counsellor record creation date
+            - User record creation date
             - Counsellors with assigned leads
             - Counsellors with recorded follow-ups
             - Counsellors without matching activities

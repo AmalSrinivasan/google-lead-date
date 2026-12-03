@@ -109,7 +109,7 @@ public class LeadFollowUpController {
 
         return ResponseEntity.ok(
             ApiResponse.success(
-                "Counsellor follow-ups fetched successfully",
+                "User follow-ups fetched successfully",
                 service.getByCounsellor(counsellorId, pageable)
             )
         );
@@ -136,7 +136,7 @@ public class LeadFollowUpController {
 
     // UPDATE
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')")
     public ResponseEntity<ApiResponse<LeadFollowUpModel>>
             update(
                 @PathVariable Long id,

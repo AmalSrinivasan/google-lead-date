@@ -47,7 +47,7 @@ public class Lead {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to")
-    private Counsellor assignedCounsellor;
+    private User assignedCounsellor;
 
     private Boolean whatsappConsent = false;
     private Boolean emailConsent = false;
@@ -78,7 +78,7 @@ public class Lead {
 	public Lead(Long id, String leadId, String spreadsheetId, String sheetName, String name, String phone, String email,
 			String course, LocalDateTime leadCreatedAt, String city, String college, String qualification,
 			Integer yearOfPassing, String leadSource, String learningMode, String primaryCourse, String secondaryCourse,
-			String leadStage, Counsellor assignedCounsellor, Boolean whatsappConsent, Boolean emailConsent,
+			String leadStage, User assignedCounsellor, Boolean whatsappConsent, Boolean emailConsent,
 			LocalDateTime createdAt, LocalDateTime updatedAt) {
 		super();
 		this.id = id;
@@ -250,11 +250,11 @@ public class Lead {
 		this.leadStage = leadStage;
 	}
 
-	public Counsellor getAssignedCounsellor() {
+	public User getAssignedCounsellor() {
 		return assignedCounsellor;
 	}
 
-	public void setAssignedCounsellor(Counsellor assignedCounsellor) {
+	public void setAssignedCounsellor(User assignedCounsellor) {
 		this.assignedCounsellor = assignedCounsellor;
 	}
 

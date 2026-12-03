@@ -49,10 +49,6 @@ public class AuthServiceImpl implements AuthService {
             return false;
         }
 
-        if (user.getRole() == Role.COUNSELLOR) {
-            return user.getCounsellor() != null &&
-                   user.getCounsellor().isActive();
-        }
 
         return true;
     }

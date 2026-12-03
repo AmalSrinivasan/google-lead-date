@@ -94,4 +94,12 @@ public class AdminUserController {
             )
         );
     }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<ApiResponse<UserResponse>> updateUser(
+            @PathVariable Long id,
+            @RequestBody UserService.UpdateUserRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+            "User updated successfully", userService.updateUser(id, request)));
+    }
 }

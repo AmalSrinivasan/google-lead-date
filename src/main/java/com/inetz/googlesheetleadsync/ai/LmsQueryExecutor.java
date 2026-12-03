@@ -26,7 +26,7 @@ public class LmsQueryExecutor {
     private static final Map<String, Class<?>> TABLES =
         Map.of(
             "leads", Lead.class,
-            "counsellors", Counsellor.class,
+            "counsellors", User.class,
             "lead_follow_up", LeadFollowUp.class,
             "gmail_sender", GmailSender.class
         );
@@ -564,6 +564,10 @@ public class LmsQueryExecutor {
 
         List<Predicate> all = filters(
             cb, root, plan.filters(), joins);
+
+        if (plan.table().equals("counsellors")) {
+            all.add(cb.equal(root.get("role"), Role.COUNSELLOR));
+        }
 
         for (LmsQueryPlan.RelatedCondition r :
                 safe(plan.relatedConditions())) {

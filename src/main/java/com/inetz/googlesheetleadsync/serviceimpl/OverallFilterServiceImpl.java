@@ -45,6 +45,7 @@ public class OverallFilterServiceImpl
     private static final Set<String> BLOCKED = Set.of(
         "password",
         "password_hash",
+        "token_version",
         "secret",
         "webhook_secret",
         "access_token",
@@ -79,7 +80,7 @@ public class OverallFilterServiceImpl
 
         MapSqlParameterSource params =
             new MapSqlParameterSource()
-                .addValue("table", table);
+                .addValue("table", table.equals("counsellors") ? "users" : table);
 
         List<Map<String, Object>> rows =
             jdbc.queryForList(
@@ -165,7 +166,7 @@ public class OverallFilterServiceImpl
                 """,
                 new MapSqlParameterSource()
                     .addValue("child", child)
-                    .addValue("parent", parent),
+                    .addValue("parent", parent.equals("counsellors") ? "users" : parent),
                 String.class
             );
 
@@ -202,8 +203,8 @@ public class OverallFilterServiceImpl
 
             joins.put(
                 "counsellors",
-                " LEFT JOIN counsellors c " +
-                " ON c.id = l." + quote(counsellorFk)
+                " LEFT JOIN users c " +
+                " ON c.role = 'COUNSELLOR' AND c.id = l." + quote(counsellorFk)
             );
         }
 
