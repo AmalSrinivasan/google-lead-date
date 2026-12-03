@@ -11,6 +11,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
@@ -353,11 +356,35 @@ public class LeadFollowUpServiceImpl
 
     @Override
     @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')")
+    public List<LeadFollowUpModel> getTodayScheduledFollowUps() {
+        return getTodayScheduledFollowUps(Pageable.unpaged()).getContent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadFollowUpModel> getAll(Pageable pageable) {
+        return repository.findAll(pageable).map(this::toModel);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadFollowUpModel> getByLead(Long leadId, Pageable pageable) {
+        return repository.findByLead_IdOrderByCreatedAtDesc(leadId, pageable).map(this::toModel);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadFollowUpModel> getByCounsellor(Long counsellorId, Pageable pageable) {
+        return repository.findByAssignedTo_IdOrderByScheduledAtAsc(counsellorId, pageable).map(this::toModel);
+    }
+    @Override
+    @Transactional(readOnly = true)
     @PreAuthorize(
         "hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')"
     )
-    public List<LeadFollowUpModel>
-            getTodayScheduledFollowUps() {
+    public Page<LeadFollowUpModel>
+            getTodayScheduledFollowUps(Pageable pageable) {
 
         // Automatically calculate today's date
         // using Indian Standard Time.
@@ -394,7 +421,7 @@ public class LeadFollowUpServiceImpl
                     .equals("ROLE_SUPER_ADMIN")
             );
 
-        List<LeadFollowUp> followUps;
+        Page<LeadFollowUp> followUps;
 
         if (isAdmin) {
 
@@ -404,7 +431,7 @@ public class LeadFollowUpServiceImpl
                 .findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseOrderByScheduledAtAsc(
                     start,
                     end,
-                    "PENDING"
+                    "PENDING", pageable
                 );
 
         } else {
@@ -429,13 +456,10 @@ public class LeadFollowUpServiceImpl
                     start,
                     end,
                     "PENDING",
-                    counsellorId
+                    counsellorId, pageable
                 );
         }
 
-        return followUps
-            .stream()
-            .map(this::toModel)
-            .toList();
+        return followUps.map(this::toModel);
     }
 }

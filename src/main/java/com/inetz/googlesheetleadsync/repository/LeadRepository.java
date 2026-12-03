@@ -1,10 +1,15 @@
 
 package com.inetz.googlesheetleadsync.repository;
 
-import com.inetz.googlesheetleadsync.entity.Lead;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
+
+import org.springframework.data.domain.Page;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.inetz.googlesheetleadsync.entity.Lead;
 
 public interface LeadRepository extends JpaRepository<Lead, Long> {
 
@@ -28,5 +33,19 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
 
 List<Lead> findByAssignedCounsellor_IdOrderByIdAsc(
         Long counsellorId);
+
+
+//Pagination - Get leads by counsellor
+Page<Lead> findByAssignedCounsellor_Id(
+     Long counsellorId,
+     Pageable pageable
+);
+
+//Pagination - Get unassigned leads
+Page<Lead> findByAssignedCounsellorIsNull(
+     Pageable pageable
+);
+
+
 
 }

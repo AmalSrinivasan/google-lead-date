@@ -2,7 +2,10 @@
 package com.inetz.googlesheetleadsync.controller;
 
 import java.net.URI;
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.Sort;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,13 +47,13 @@ public class LeadFollowUpController {
     // GET ALL
     @GetMapping
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
-    public ResponseEntity<ApiResponse<List<LeadFollowUpModel>>>
-            getAll() {
+    public ResponseEntity<ApiResponse<Page<LeadFollowUpModel>>>
+            getAll(@PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
 
         return ResponseEntity.ok(
             ApiResponse.success(
                 "Follow-ups fetched successfully",
-                service.getAll()
+                service.getAll(pageable)
             )
         );
     }
@@ -61,13 +64,13 @@ public class LeadFollowUpController {
     @PreAuthorize(
         "hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')"
     )
-    public ResponseEntity<ApiResponse<List<LeadFollowUpModel>>>
-            getTodayScheduledFollowUps() {
+    public ResponseEntity<ApiResponse<Page<LeadFollowUpModel>>>
+            getTodayScheduledFollowUps(@PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
 
         return ResponseEntity.ok(
             ApiResponse.success(
                 "Today's follow-ups fetched successfully",
-                service.getTodayScheduledFollowUps()
+                service.getTodayScheduledFollowUps(pageable)
             )
         );
     }
@@ -80,13 +83,14 @@ public class LeadFollowUpController {
         "hasAuthority('FOLLOWUP_VIEW') and " +
         "@accessService.canAccessLead(#p0))"
     )
-    public ResponseEntity<ApiResponse<List<LeadFollowUpModel>>>
-            getByLead(@PathVariable Long leadId) {
+    public ResponseEntity<ApiResponse<Page<LeadFollowUpModel>>>
+            getByLead(@PathVariable Long leadId,
+            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
 
         return ResponseEntity.ok(
             ApiResponse.success(
                 "Lead follow-ups fetched successfully",
-                service.getByLead(leadId)
+                service.getByLead(leadId, pageable)
             )
         );
     }
@@ -99,13 +103,14 @@ public class LeadFollowUpController {
         "hasAuthority('FOLLOWUP_VIEW') and " +
         "@accessService.canAccessCounsellor(#p0))"
     )
-    public ResponseEntity<ApiResponse<List<LeadFollowUpModel>>>
-            getByCounsellor(@PathVariable Long counsellorId) {
+    public ResponseEntity<ApiResponse<Page<LeadFollowUpModel>>>
+            getByCounsellor(@PathVariable Long counsellorId,
+            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
 
         return ResponseEntity.ok(
             ApiResponse.success(
                 "Counsellor follow-ups fetched successfully",
-                service.getByCounsellor(counsellorId)
+                service.getByCounsellor(counsellorId, pageable)
             )
         );
     }

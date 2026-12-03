@@ -3,6 +3,9 @@ package com.inetz.googlesheetleadsync.service;
 
 import com.inetz.googlesheetleadsync.model.LeadFollowUpModel;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 
 public interface LeadFollowUpService {
 
@@ -26,4 +29,8 @@ public interface LeadFollowUpService {
     
     
     List<LeadFollowUpModel> getTodayScheduledFollowUps();
+    Page<LeadFollowUpModel> getAll(Pageable pageable);
+    Page<LeadFollowUpModel> getByLead(Long leadId, Pageable pageable);
+    Page<LeadFollowUpModel> getByCounsellor(Long counsellorId, Pageable pageable);
+    Page<LeadFollowUpModel> getTodayScheduledFollowUps(Pageable pageable);
 }

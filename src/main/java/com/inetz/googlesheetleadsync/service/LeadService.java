@@ -1,8 +1,14 @@
 
 package com.inetz.googlesheetleadsync.service;
 
-import com.inetz.googlesheetleadsync.model.LeadModel;
+import org.springframework.data.domain.Pageable;
 import java.util.List;
+import java.util.Map;
+
+import org.springframework.data.domain.Page;
+
+
+import com.inetz.googlesheetleadsync.model.LeadModel;
 
 public interface LeadService {
 
@@ -18,6 +24,18 @@ public interface LeadService {
 
     List<LeadModel> getLeadsByCounsellor(Long counsellorId);
     List<LeadModel> getUnassignedLeads();
+
+ // Get all leads with pagination
+    Page<LeadModel> getAllLeads(Pageable pageable);
+
+    // Get unassigned leads with pagination
+    Page<LeadModel> getUnassignedLeads(Pageable pageable);
+
+    // Get counsellor leads with pagination
+    Page<LeadModel> getLeadsByCounsellor(
+            Long counsellorId,
+            Pageable pageable
+    );
 
 
 

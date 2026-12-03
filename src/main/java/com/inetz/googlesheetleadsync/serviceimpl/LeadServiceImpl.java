@@ -1,20 +1,29 @@
 
 package com.inetz.googlesheetleadsync.serviceimpl;
 
-import com.inetz.googlesheetleadsync.entity.*;
-import com.inetz.googlesheetleadsync.model.LeadModel;
-import com.inetz.googlesheetleadsync.repository.*;
-import com.inetz.googlesheetleadsync.service.LeadService;
-
+import org.springframework.data.domain.Pageable;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import com.inetz.googlesheetleadsync.entity.Counsellor;
+import com.inetz.googlesheetleadsync.entity.Lead;
+import com.inetz.googlesheetleadsync.entity.LeadFollowUp;
+import com.inetz.googlesheetleadsync.model.LeadModel;
+import com.inetz.googlesheetleadsync.repository.CounsellorRepository;
+import com.inetz.googlesheetleadsync.repository.LeadFollowUpRepository;
+import com.inetz.googlesheetleadsync.repository.LeadRepository;
+import com.inetz.googlesheetleadsync.service.LeadService;
 
 @Service
 public class LeadServiceImpl implements LeadService {
@@ -523,5 +532,50 @@ public Map<String, Object> bulkTransferLeads(
 }
 
 
+//=========================================
+//GET ALL LEADS WITH PAGINATION
+//=========================================
+
+@Override
+@Transactional(readOnly = true)
+public Page<LeadModel> getAllLeads(
+     Pageable pageable) {
+
+ return leadRepository
+     .findAll(pageable)
+     .map(this::toModel);
+}
+
+//=========================================
+//GET UNASSIGNED LEADS WITH PAGINATION
+//=========================================
+
+@Override
+@Transactional(readOnly = true)
+public Page<LeadModel> getUnassignedLeads(
+     Pageable pageable) {
+
+ return leadRepository
+     .findByAssignedCounsellorIsNull(pageable)
+     .map(this::toModel);
+}
+
+//=========================================
+//GET COUNSELLOR LEADS WITH PAGINATION
+//=========================================
+
+@Override
+@Transactional(readOnly = true)
+public Page<LeadModel> getLeadsByCounsellor(
+     Long counsellorId,
+     Pageable pageable) {
+
+ return leadRepository
+     .findByAssignedCounsellor_Id(
+         counsellorId,
+         pageable
+     )
+     .map(this::toModel);
+}
 
 }

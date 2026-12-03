@@ -3,6 +3,9 @@ package com.inetz.googlesheetleadsync.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,4 +40,11 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
 	List<LeadFollowUp> findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseAndAssignedTo_IdOrderByScheduledAtAsc(
 			LocalDateTime start, LocalDateTime end, String status, Long counsellorId);
 
+
+    Page<LeadFollowUp> findByLead_IdOrderByCreatedAtDesc(Long leadId, Pageable pageable);
+    Page<LeadFollowUp> findByAssignedTo_IdOrderByScheduledAtAsc(Long counsellorId, Pageable pageable);
+    Page<LeadFollowUp> findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseOrderByScheduledAtAsc(
+        LocalDateTime start, LocalDateTime end, String status, Pageable pageable);
+    Page<LeadFollowUp> findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseAndAssignedTo_IdOrderByScheduledAtAsc(
+        LocalDateTime start, LocalDateTime end, String status, Long counsellorId, Pageable pageable);
 }
