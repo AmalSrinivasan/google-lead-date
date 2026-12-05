@@ -29,6 +29,16 @@ retrying. Test the migration on a database copy before applying it to live data.
 
 ## Creating accounts
 
+### First superadmin
+
+Copy `first-admin.properties.example` to `first-admin.properties` in the project
+root. Enter your email and a new password of at least 12 characters, then start
+the application from the project root. When `users` is empty, startup creates an
+active `SUPER_ADMIN` with a BCrypt password hash. Sign in using the email and
+password you entered, then remove `first-admin.properties`. Git ignores this file.
+
+### Counsellor accounts
+
 Send `POST /api/admin/users` with name, email, password, phone and role
 `COUNSELLOR`. Omit `counsellorId`. Passwords require at least 12 characters.
 

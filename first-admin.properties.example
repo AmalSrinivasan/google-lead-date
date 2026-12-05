@@ -1,0 +1,3 @@
+app.initial-admin.enabled=true
+app.initial-admin.email=admin@gmail.com
+app.initial-admin.password=Admin@12345678

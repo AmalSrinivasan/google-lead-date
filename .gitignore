@@ -34,3 +34,4 @@ build/
 
 # Local credentials
 src/main/resources/application-local.properties
+/first-admin.properties
