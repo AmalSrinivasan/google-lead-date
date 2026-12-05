@@ -81,7 +81,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     )
                 );
 
-                user.getPermissions().forEach(permission ->
+                user.effectivePermissions().forEach(permission ->
                     authorities.add(
                         new SimpleGrantedAuthority(
                             permission.name()

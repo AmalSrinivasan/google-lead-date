@@ -74,6 +74,14 @@ public class User {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    public Set<Permission> effectivePermissions() {
+        Set<Permission> effective = new HashSet<>(permissions);
+        if (role == Role.COUNSELLOR) {
+            effective.add(Permission.EMAIL_SEND);
+        }
+        return effective;
+    }
+
     @PrePersist
     public void onCreate() {
         createdAt = LocalDateTime.now();

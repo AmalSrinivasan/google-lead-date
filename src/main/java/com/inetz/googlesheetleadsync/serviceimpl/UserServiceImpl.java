@@ -62,7 +62,7 @@ public class UserServiceImpl implements UserService {
             user.isActive(),
             user.isAutoAssignmentEnabled(),
             user.getLastAssignedAt(),
-            Set.copyOf(user.getPermissions())
+            Set.copyOf(user.effectivePermissions())
         );
     }
 

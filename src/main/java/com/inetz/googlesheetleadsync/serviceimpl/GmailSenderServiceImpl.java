@@ -4,6 +4,7 @@ package com.inetz.googlesheetleadsync.serviceimpl;
 import com.inetz.googlesheetleadsync.entity.*;
 import com.inetz.googlesheetleadsync.model.GmailSenderModel;
 import com.inetz.googlesheetleadsync.repository.*;
+import com.inetz.googlesheetleadsync.security.AccessService;
 import com.inetz.googlesheetleadsync.service.GmailSenderService;
 
 import jakarta.mail.internet.MimeMessage;
@@ -32,6 +33,7 @@ public class GmailSenderServiceImpl implements GmailSenderService {
     private final LeadFollowUpRepository followUpRepository;
     private final LeadRepository leadRepository;
     private final JavaMailSender mailSender;
+    private final AccessService accessService;
     private final TransactionTemplate transactionTemplate;
     private final String senderEmail;
 
@@ -40,6 +42,7 @@ public class GmailSenderServiceImpl implements GmailSenderService {
             LeadFollowUpRepository followUpRepository,
             LeadRepository leadRepository,
             JavaMailSender mailSender,
+            AccessService accessService,
             PlatformTransactionManager transactionManager,
             @Value("${spring.mail.username}")
             String senderEmail) {
@@ -48,6 +51,7 @@ public class GmailSenderServiceImpl implements GmailSenderService {
         this.followUpRepository = followUpRepository;
         this.leadRepository = leadRepository;
         this.mailSender = mailSender;
+        this.accessService = accessService;
         this.transactionTemplate =
             new TransactionTemplate(transactionManager);
         this.senderEmail = senderEmail;
@@ -221,12 +225,25 @@ public class GmailSenderServiceImpl implements GmailSenderService {
 
         Long gmailId = transactionTemplate.execute(tx -> {
 
+            User sender = accessService.currentUser();
             LeadFollowUp followUp = followUpRepository
                 .lockById(followUpId)
                 .orElseThrow(() -> new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Follow-up not found: " + followUpId
                 ));
+
+            Lead lead = followUp.getLead();
+            if (sender.getRole() == Role.COUNSELLOR &&
+                    (lead == null || lead.getAssignedCounsellor() == null ||
+                     !sender.getId().equals(lead.getAssignedCounsellor().getId()) ||
+                     followUp.getAssignedTo() == null ||
+                     !sender.getId().equals(followUp.getAssignedTo().getId()))) {
+                throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can send email only for your assigned follow-ups and leads"
+                );
+            }
 
             // No restriction on follow-up type:
             // CALL, EMAIL, WHATSAPP, MEETING, etc.
@@ -257,8 +274,6 @@ public class GmailSenderServiceImpl implements GmailSenderService {
                     "User not assigned"
                 );
             }
-
-            Lead lead = followUp.getLead();
 
             if (lead == null ||
                     lead.getEmail() == null ||

@@ -40,7 +40,7 @@ public class GmailSenderController {
         value = "/send",
         consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN') or (hasRole('COUNSELLOR') and hasAuthority('EMAIL_SEND'))")
     public ResponseEntity<ApiResponse<Map<String, Object>>> sendEmails(
             @RequestParam String followUpIds,
             @RequestParam String subject,

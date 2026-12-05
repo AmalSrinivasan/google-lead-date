@@ -187,6 +187,8 @@ public class SecurityConfig {
                 )
 
                 // 13. Gmail sending
+                .requestMatchers(HttpMethod.POST, "/api/gmail-sender/send")
+                    .hasAnyRole("SUPER_ADMIN", "ADMIN", "COUNSELLOR")
                 .requestMatchers(
                     "/api/gmail-sender",
                     "/api/gmail-sender/**"
