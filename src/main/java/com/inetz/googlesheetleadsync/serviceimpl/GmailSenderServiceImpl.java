@@ -6,8 +6,11 @@ import com.inetz.googlesheetleadsync.model.GmailSenderModel;
 import com.inetz.googlesheetleadsync.repository.*;
 import com.inetz.googlesheetleadsync.security.AccessService;
 import com.inetz.googlesheetleadsync.service.GmailSenderService;
+import com.inetz.googlesheetleadsync.utils.EmailImageAttachment;
 
 import jakarta.mail.internet.MimeMessage;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -22,18 +25,29 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class GmailSenderServiceImpl implements GmailSenderService {
+
+    private static final int AUTOMATIC_STEP_LIMIT = 7;
+    private static final ZoneId EMAIL_ZONE = ZoneId.of("Asia/Kolkata");
+    private static final Set<String> CLOSED_STAGES = Set.of(
+        "CLOSED", "CONVERTED", "ENROLLED", "LOST"
+    );
 
     private final GmailSenderRepository gmailRepository;
     private final LeadFollowUpRepository followUpRepository;
     private final LeadRepository leadRepository;
     private final JavaMailSender mailSender;
     private final AccessService accessService;
+    private final EntityManager entityManager;
+    private final EmailTemplateRepository templates;
     private final TransactionTemplate transactionTemplate;
     private final String senderEmail;
 
@@ -43,6 +57,8 @@ public class GmailSenderServiceImpl implements GmailSenderService {
             LeadRepository leadRepository,
             JavaMailSender mailSender,
             AccessService accessService,
+            EntityManager entityManager,
+            EmailTemplateRepository templates,
             PlatformTransactionManager transactionManager,
             @Value("${spring.mail.username}")
             String senderEmail) {
@@ -52,6 +68,8 @@ public class GmailSenderServiceImpl implements GmailSenderService {
         this.leadRepository = leadRepository;
         this.mailSender = mailSender;
         this.accessService = accessService;
+        this.entityManager = entityManager;
+        this.templates = templates;
         this.transactionTemplate =
             new TransactionTemplate(transactionManager);
         this.senderEmail = senderEmail;
@@ -105,6 +123,11 @@ public class GmailSenderServiceImpl implements GmailSenderService {
         model.setErrorMessage(gmail.getErrorMessage());
         model.setCreatedAt(gmail.getCreatedAt());
         model.setSentAt(gmail.getSentAt());
+        model.setScheduledAt(gmail.getScheduledAt());
+        model.setAutomaticStep(gmail.getAutomaticStep());
+        model.setEmailTemplateId(
+            gmail.getEmailTemplate() == null ? null : gmail.getEmailTemplate().getId()
+        );
 
         model.setMailCount(
             gmailRepository.countByRecipientEmailIgnoreCaseAndStatus(
@@ -160,27 +183,19 @@ public class GmailSenderServiceImpl implements GmailSenderService {
                 );
             }
 
-            String name = file.getOriginalFilename();
-
-            if (name == null || name.isBlank()) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Attachment filename is required"
-                );
-            }
-
-            name = name.replace("\\", "/");
-            name = name.substring(name.lastIndexOf('/') + 1);
-
+            String name = EmailImageAttachment.filename(file);
             String lower = name.toLowerCase(Locale.ROOT);
+            String imageType = EmailImageAttachment.contentType(name);
 
-            if (!lower.endsWith(".pdf")
+            if (imageType != null) {
+                EmailImageAttachment.validate(file, imageType);
+            } else if (!lower.endsWith(".pdf")
                     && !lower.endsWith(".doc")
                     && !lower.endsWith(".docx")) {
 
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Only PDF, DOC and DOCX allowed"
+                    "Only PDF, DOC, DOCX, JPG and PNG allowed"
                 );
             }
 
@@ -315,8 +330,98 @@ public class GmailSenderServiceImpl implements GmailSenderService {
                 .getId();
         });
 
-        // STEP 2: Send the email outside
-        // the database transaction.
+        return deliver(gmailId, subject, message, attachments, fileNames, null);
+    }
+
+    void sendAutomatic(Long followUpId) {
+        AutomaticEmail email = transactionTemplate.execute(tx -> claimAutomatic(followUpId));
+        if (email != null) {
+            deliver(email.id(), email.subject(), email.message(), null, List.of(), email.image());
+        }
+    }
+
+    private AutomaticEmail claimAutomatic(Long followUpId) {
+        LeadFollowUp followUp = followUpRepository.lockById(followUpId).orElse(null);
+        if (followUp == null || !"PENDING".equalsIgnoreCase(followUp.getStatus())
+                || !"EMAIL".equalsIgnoreCase(followUp.getType())
+                || gmailRepository.existsByFollowUp_Id(followUpId)) {
+            return null;
+        }
+
+        Lead lead = followUp.getLead();
+        entityManager.refresh(lead, LockModeType.PESSIMISTIC_WRITE);
+        User assignee = followUp.getAssignedTo();
+        String stage = lead.getLeadStage();
+        if (!Boolean.TRUE.equals(lead.getEmailConsent())
+                || lead.getEmail() == null || lead.getEmail().isBlank()
+                || assignee == null || !assignee.isActive() || assignee.getRole() != Role.COUNSELLOR
+                || lead.getAssignedCounsellor() == null
+                || !assignee.getId().equals(lead.getAssignedCounsellor().getId())
+                || (stage != null && CLOSED_STAGES.contains(stage.trim().toUpperCase(Locale.ROOT)))) {
+            return null;
+        }
+
+        int step = lead.getAutomaticEmailSentCount() + 1;
+        if (step > AUTOMATIC_STEP_LIMIT
+                || gmailRepository.findByAutomaticLeadIdAndAutomaticStep(lead.getId(), step).isPresent()) {
+            return null;
+        }
+
+        EmailTemplate template = templates.findByScopeIdAndStepNumber(assignee.getId(), step)
+            .filter(personal -> !personal.isDeleted())
+            .or(() -> templates.findByScopeIdAndStepNumber(0, step))
+            .orElse(null);
+        if (template == null || template.isDeleted() || !template.isActive()) {
+            return null;
+        }
+
+        LocalDateTime now = LocalDateTime.now(EMAIL_ZONE);
+        LocalDateTime scheduledAt = followUp.getScheduledAt();
+        if (scheduledAt == null) {
+            scheduledAt = template.getSendAt();
+            if (scheduledAt == null) {
+                LocalDateTime base = step == 1 ? followUp.getCreatedAt()
+                    : gmailRepository.findByAutomaticLeadIdAndAutomaticStep(lead.getId(), step - 1)
+                        .map(GmailSender::getSentAt).orElse(now);
+                int delayDays = ThreadLocalRandom.current().nextInt(
+                    template.getDelayMinDays(), template.getDelayMaxDays() + 1
+                );
+                scheduledAt = (base == null ? now : base).plusDays(delayDays);
+            }
+            followUp.setScheduledAt(scheduledAt);
+        }
+        if (scheduledAt.isAfter(now)) {
+            return null;
+        }
+
+        GmailSender gmail = new GmailSender();
+        gmail.setFollowUp(followUp);
+        gmail.setAutomaticLeadId(lead.getId());
+        gmail.setAutomaticStep(step);
+        gmail.setEmailTemplate(template);
+        gmail.setScheduledAt(scheduledAt);
+        gmail.setSenderEmail(senderEmail);
+        gmail.setRecipientEmail(lead.getEmail().trim().toLowerCase(Locale.ROOT));
+        gmail.setSubject(template.getSubject());
+        gmail.setMessage(template.getBody());
+        TemplateImage image = null;
+        if (template.getImageData() != null) {
+            image = new TemplateImage(template.getImageFilename(), template.getImageContentType(),
+                template.getImageData());
+            gmail.setAttachmentNames(List.of(image.filename()));
+        }
+        return new AutomaticEmail(
+            gmailRepository.saveAndFlush(gmail).getId(), gmail.getSubject(), gmail.getMessage(), image
+        );
+    }
+
+    private record AutomaticEmail(Long id, String subject, String message, TemplateImage image) {}
+
+    private record TemplateImage(String filename, String contentType, byte[] data) {}
+
+    private GmailSenderModel deliver(
+            Long gmailId, String subject, String message,
+            MultipartFile[] attachments, List<String> fileNames, TemplateImage image) {
 
         Exception sendError = null;
 
@@ -340,6 +445,10 @@ public class GmailSenderServiceImpl implements GmailSenderService {
             helper.setTo(recipient);
             helper.setSubject(subject.trim());
             helper.setText(message, false);
+
+            if (image != null) {
+                helper.addAttachment(image.filename(), new ByteArrayResource(image.data()), image.contentType());
+            }
 
             if (attachments != null) {
 
@@ -375,11 +484,25 @@ public class GmailSenderServiceImpl implements GmailSenderService {
 
             if (error == null) {
 
+                LeadFollowUp followUp = followUpRepository.lockById(gmail.getFollowUp().getId())
+                    .orElseThrow();
+                Lead lead = followUp.getLead();
+                entityManager.refresh(lead, LockModeType.PESSIMISTIC_WRITE);
+
                 gmail.setStatus("SENT");
-                gmail.setSentAt(LocalDateTime.now());
+                gmail.setSentAt(LocalDateTime.now(EMAIL_ZONE));
                 gmail.setErrorMessage(null);
 
-                LeadFollowUp followUp = gmail.getFollowUp();
+                if (gmail.getAutomaticStep() != null) {
+                    lead.setAutomaticEmailSentCount(gmail.getAutomaticStep());
+                } else {
+                    gmailRepository.flush();
+                    lead.setManualEmailSentCount(Math.toIntExact(
+                        gmailRepository.countByFollowUp_Lead_IdAndAutomaticStepIsNullAndStatus(
+                            lead.getId(), "SENT"
+                        )
+                    ));
+                }
 
                 // Complete EMAIL follow-ups automatically.
                 // Other follow-up types retain their status

@@ -33,6 +33,34 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
 	@Query("SELECT f FROM LeadFollowUp f WHERE f.id = :id")
 	Optional<LeadFollowUp> lockById(@Param("id") Long id);
 
+    @Query("""
+        select f.id from LeadFollowUp f
+        where f.id > :afterId and upper(f.status) = 'PENDING'
+          and upper(f.type) = 'EMAIL'
+          and f.lead.emailConsent = true and f.lead.email is not null
+          and f.lead.automaticEmailSentCount < 7
+          and f.assignedTo.active = true
+          and f.assignedTo.id = f.lead.assignedCounsellor.id
+          and (f.scheduledAt is null or f.scheduledAt <= :now)
+          and not exists (select g.id from GmailSender g where g.followUp = f)
+          and not exists (
+              select earlier.id from LeadFollowUp earlier
+              where earlier.lead = f.lead and earlier.id < f.id
+                and upper(earlier.status) = 'PENDING' and upper(earlier.type) = 'EMAIL'
+                and earlier.assignedTo = f.assignedTo
+                and not exists (select previous.id from GmailSender previous where previous.followUp = earlier)
+          )
+          and not exists (
+              select g.id from GmailSender g
+              where g.automaticLeadId = f.lead.id
+                and g.automaticStep = f.lead.automaticEmailSentCount + 1
+          )
+        order by f.id
+        """)
+    List<Long> findAutomaticEmailCandidates(
+        @Param("afterId") long afterId, @Param("now") LocalDateTime now, Pageable page
+    );
+
 	//today followups
 	List<LeadFollowUp> findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseOrderByScheduledAtAsc(
 			LocalDateTime start, LocalDateTime end, String status);

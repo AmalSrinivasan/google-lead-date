@@ -59,16 +59,6 @@ public class LeadFollowUpServiceImpl
         );
     }
 
-    private Lead findLead(Long id) {
-
-        return leadRepository.findById(id).orElseThrow(() ->
-            new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Lead not found"
-            )
-        );
-    }
-
     private User findCounsellor(Long id) {
 
         return counsellorRepository.findByIdAndRole(id, Role.COUNSELLOR)
@@ -133,9 +123,23 @@ public class LeadFollowUpServiceImpl
             );
         }
 
-        Lead lead = findLead(m.getLeadId());
+        User actor = accessService.currentUser();
+        Lead lead = leadRepository.lockById(m.getLeadId()).orElse(null);
+        User assignee = lead == null ? null : lead.getAssignedCounsellor();
 
-        if (lead.getAssignedCounsellor() == null) {
+        if (actor.getRole() == Role.COUNSELLOR &&
+                (assignee == null || !actor.getId().equals(assignee.getId()))) {
+            throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "You can create follow-ups only for leads assigned to you"
+            );
+        }
+
+        if (lead == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Lead not found");
+        }
+
+        if (assignee == null) {
 
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
@@ -157,9 +161,7 @@ public class LeadFollowUpServiceImpl
         f.setLead(lead);
 
         // Always use the lead's assigned counsellor.
-        f.setAssignedTo(
-            lead.getAssignedCounsellor()
-        );
+        f.setAssignedTo(assignee);
 
         f.setType(m.getType());
         f.setScheduledAt(m.getScheduledAt());

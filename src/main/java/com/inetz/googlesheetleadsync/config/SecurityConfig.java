@@ -252,6 +252,8 @@ public class SecurityConfig {
                 			)
                 
                 // 20. Reject unconfigured endpoints
+                .requestMatchers("/api/email-templates", "/api/email-templates/**")
+                    .hasAnyRole("SUPER_ADMIN", "ADMIN", "COUNSELLOR")
                 .anyRequest().denyAll()
                 
                

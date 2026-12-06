@@ -32,4 +32,7 @@ public class GmailSenderModel {
 
     private LocalDateTime createdAt;
     private LocalDateTime sentAt;
+    private LocalDateTime scheduledAt;
+    private Integer automaticStep;
+    private Long emailTemplateId;
 }

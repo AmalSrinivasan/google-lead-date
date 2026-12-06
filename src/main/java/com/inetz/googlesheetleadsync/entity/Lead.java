@@ -4,12 +4,14 @@ package com.inetz.googlesheetleadsync.entity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "leads")
 @Getter
 @Setter
+@DynamicUpdate
 
 public class Lead {
 
@@ -51,6 +53,12 @@ public class Lead {
 
     private Boolean whatsappConsent = false;
     private Boolean emailConsent = false;
+
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int automaticEmailSentCount;
+
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int manualEmailSentCount;
 
     @Column(updatable = false)
     private LocalDateTime createdAt;

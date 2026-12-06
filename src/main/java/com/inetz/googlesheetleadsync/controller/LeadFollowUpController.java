@@ -28,7 +28,10 @@ public class LeadFollowUpController {
 
     // CREATE
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize(
+        "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+        "(hasRole('COUNSELLOR') and hasAuthority('FOLLOWUP_CREATE'))"
+    )
     public ResponseEntity<ApiResponse<LeadFollowUpModel>>
             create(@RequestBody LeadFollowUpModel model) {
 

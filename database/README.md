@@ -1,5 +1,59 @@
 # Counsellor accounts in users
 
+## Automatic Gmail follow-ups
+
+Start the updated application to create the template table and email tracking
+columns. For databases with existing Gmail history, pause email sending and run
+`backfill-manual-email-counts.sql` after the schema update.
+
+Use an access token with `PUT /api/email-templates/1` through
+`PUT /api/email-templates/7` to create or replace a step. Use
+`GET /api/email-templates` to list the templates stored by your scope. Admins
+manage the shared sequence. Counsellors manage personal templates that take
+precedence for their assigned leads. An inactive personal step pauses that step
+for that counsellor's leads.
+
+Use `DELETE /api/email-templates/{step}` to remove a step from your scope.
+Success returns `204 No Content`. Deleting a personal template restores the
+shared template for that step if one is active. Deleting a shared template
+pauses the step for leads without an active personal template. Previous sends
+remain in Gmail history. Use PUT to recreate a deleted step.
+
+To save an attachment with a template, use the same PUT URL with Postman
+**Body → form-data**. Add `name`, `subject`, `body`, `active` and any
+scheduling fields as Text. Add `attachment` as a File and select a PDF, JPG,
+or PNG up to 10 MB. Existing requests using `image` still work.
+Leave `sendAt` out to use the delay fields. Updating the template without a
+file keeps its current attachment. The app attaches the saved file on
+automatic sends. For manual sends, use the `attachments` file
+field in `POST /api/gmail-sender/send`.
+
+```json
+{
+  "name": "Initial follow-up",
+  "subject": "Following up on your enquiry",
+  "body": "Thank you for your interest. Please reply if you have any questions.",
+  "sendAt": null,
+  "delayMinDays": 0,
+  "delayMaxDays": 0,
+  "active": true
+}
+```
+
+Create pending `EMAIL` follow-ups using `POST /api/follow-ups`. The earliest
+unattempted EMAIL follow-up by ID supplies the next step for each lead. Its
+`scheduledAt` takes precedence over the template's optional `sendAt`. If both
+are omitted, the delay starts when the first follow-up was created or when the
+previous automatic email was sent. The scheduler saves the chosen time on the
+follow-up. Dates and times for automatic scheduling use Asia/Kolkata.
+
+Set `APP_EMAIL_AUTOMATION_ENABLED=true` in the app environment when the templates
+and eligible follow-ups are ready. Existing eligible pending EMAIL follow-ups
+are included. Leads need email consent and an active assigned counsellor.
+Closed, converted, enrolled and lost leads are skipped. An SMTP failure or
+interrupted send holds that lead's automatic step for review to avoid a duplicate
+submission. Manual email remains available on unused follow-ups.
+
 Counsellors are users with role `COUNSELLOR`. Assignment, follow-up performers,
 ownership, dashboards and AI counsellor queries use their user IDs.
 Account management uses `/api/admin/users`. Lead and follow-up assignment IDs

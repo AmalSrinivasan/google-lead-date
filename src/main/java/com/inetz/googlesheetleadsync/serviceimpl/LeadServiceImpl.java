@@ -261,6 +261,8 @@ public class LeadServiceImpl implements LeadService {
 
         model.setWhatsappConsent(lead.getWhatsappConsent());
         model.setEmailConsent(lead.getEmailConsent());
+        model.setAutomaticEmailSentCount(lead.getAutomaticEmailSentCount());
+        model.setManualEmailSentCount(lead.getManualEmailSentCount());
         model.setCreatedAt(lead.getCreatedAt());
         model.setUpdatedAt(lead.getUpdatedAt());
 

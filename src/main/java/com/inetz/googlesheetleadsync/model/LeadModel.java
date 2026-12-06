@@ -34,6 +34,8 @@ public class LeadModel {
 
     private Boolean whatsappConsent;
     private Boolean emailConsent;
+    private Integer automaticEmailSentCount;
+    private Integer manualEmailSentCount;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

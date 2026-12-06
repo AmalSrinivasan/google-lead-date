@@ -14,6 +14,10 @@ import java.util.List;
 @Entity
 @Table(
     name = "gmail_sender",
+    uniqueConstraints = @UniqueConstraint(
+        name = "uk_gmail_auto_lead_step",
+        columnNames = {"automatic_lead_id", "automatic_step"}
+    ),
     indexes = {
         @Index(
             name = "idx_gmail_recipient_status",
@@ -38,6 +42,16 @@ public class GmailSender {
         unique = true
     )
     private LeadFollowUp followUp;
+
+    // Null for manual mail and historical sends.
+    private Long automaticLeadId;
+    private Integer automaticStep;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "email_template_id")
+    private EmailTemplate emailTemplate;
+
+    private LocalDateTime scheduledAt;
 
     @Column(name = "sender_email", nullable = false)
     private String senderEmail;
