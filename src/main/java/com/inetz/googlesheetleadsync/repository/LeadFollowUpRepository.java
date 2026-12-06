@@ -33,6 +33,9 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
 	@Query("SELECT f FROM LeadFollowUp f WHERE f.id = :id")
 	Optional<LeadFollowUp> lockById(@Param("id") Long id);
 
+    @Query("select f.lead.id from LeadFollowUp f where f.id = :id")
+    Optional<Long> findLeadIdByFollowUpId(@Param("id") Long id);
+
     @Query("""
         select f.id from LeadFollowUp f
         where f.id > :afterId and upper(f.status) = 'PENDING'

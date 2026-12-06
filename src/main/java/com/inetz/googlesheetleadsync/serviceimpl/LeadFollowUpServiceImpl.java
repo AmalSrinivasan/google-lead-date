@@ -243,7 +243,24 @@ public class LeadFollowUpServiceImpl
             Long id,
             LeadFollowUpModel m) {
 
-        LeadFollowUp f = find(id);
+        User actor = accessService.currentUser();
+        if (actor.getRole() == Role.COUNSELLOR) {
+            Lead lead = repository.findLeadIdByFollowUpId(id)
+                .flatMap(leadRepository::lockById)
+                .orElse(null);
+            if (lead == null || lead.getAssignedCounsellor() == null ||
+                    !actor.getId().equals(lead.getAssignedCounsellor().getId())) {
+                throw followUpUpdateDenied();
+            }
+        }
+
+        LeadFollowUp f = repository.lockById(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Follow-up not found")
+        );
+        if (actor.getRole() == Role.COUNSELLOR &&
+                (f.getAssignedTo() == null || !actor.getId().equals(f.getAssignedTo().getId()))) {
+            throw followUpUpdateDenied();
+        }
 
         if (m.getStatus() != null) {
 
@@ -326,6 +343,12 @@ public class LeadFollowUpServiceImpl
 
         return toModel(
             repository.saveAndFlush(f)
+        );
+    }
+
+    private ResponseStatusException followUpUpdateDenied() {
+        return new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You can update only follow-ups assigned to you on your leads"
         );
     }
 

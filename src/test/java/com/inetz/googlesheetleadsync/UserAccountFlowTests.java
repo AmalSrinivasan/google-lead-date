@@ -38,6 +38,43 @@ import com.inetz.googlesheetleadsync.utils.JwtService;
 class UserAccountFlowTests {
 
     @Test
+    void counsellorCanUpdateOnlyTheirOwnFollowUpsOnAssignedLeads() {
+        var followUps = mock(LeadFollowUpRepository.class);
+        var leads = mock(LeadRepository.class);
+        var access = mock(AccessService.class);
+        var owner = User.builder().id(42L).role(Role.COUNSELLOR).build();
+        var other = User.builder().id(43L).role(Role.COUNSELLOR).build();
+        var lead = new Lead();
+        lead.setId(17L);
+        lead.setAssignedCounsellor(owner);
+        var followUp = new LeadFollowUp();
+        followUp.setId(18L);
+        followUp.setLead(lead);
+        followUp.setAssignedTo(owner);
+
+        when(access.currentUser()).thenReturn(owner);
+        when(followUps.findLeadIdByFollowUpId(18L)).thenReturn(Optional.of(17L));
+        when(leads.lockById(17L)).thenReturn(Optional.of(lead));
+        when(followUps.lockById(18L)).thenReturn(Optional.of(followUp));
+        when(followUps.saveAndFlush(followUp)).thenReturn(followUp);
+
+        var service = new LeadFollowUpServiceImpl(followUps, leads, mock(UserRepository.class), access);
+        var request = new LeadFollowUpModel();
+        request.setRemarks("Called today");
+        assertEquals("Called today", service.update(18L, request).getRemarks());
+
+        followUp.setAssignedTo(other);
+        assertEquals(HttpStatus.FORBIDDEN,
+            assertThrows(ResponseStatusException.class, () -> service.update(18L, request)).getStatusCode());
+
+        followUp.setAssignedTo(owner);
+        lead.setAssignedCounsellor(other);
+        assertEquals(HttpStatus.FORBIDDEN,
+            assertThrows(ResponseStatusException.class, () -> service.update(18L, request)).getStatusCode());
+        verify(followUps, times(1)).saveAndFlush(followUp);
+    }
+
+    @Test
     void newLeadsPreferMatchesAndFallBackToTheNormalRotation() {
         var leads = mock(LeadRepository.class);
         var users = mock(UserRepository.class);

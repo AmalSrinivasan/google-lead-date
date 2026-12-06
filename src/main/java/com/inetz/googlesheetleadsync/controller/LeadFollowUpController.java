@@ -139,7 +139,10 @@ public class LeadFollowUpController {
 
     // UPDATE
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')")
+    @PreAuthorize(
+        "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+        "(hasRole('COUNSELLOR') and hasAuthority('FOLLOWUP_UPDATE'))"
+    )
     public ResponseEntity<ApiResponse<LeadFollowUpModel>>
             update(
                 @PathVariable Long id,
