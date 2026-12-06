@@ -1,5 +1,17 @@
 # Counsellor accounts in users
 
+## Lead domain and program type
+
+Lead requests and responses use `domain` and `programType`. Send those keys
+from the Google Sheets webhook as well. For an existing database, back it up,
+stop application writes, select the database in MySQL Workbench, and run
+`migrate-lead-domain-and-program-type.sql` before deploying the updated app.
+The script archives the old three course fields, fills an empty domain from
+primary course, course, or secondary course in that order, and removes the
+legacy columns. Existing program types are preserved, and older leads without
+a known program type have a null value. Hibernate creates the new fields on a
+fresh database.
+
 ## Automatic Gmail follow-ups
 
 Start the updated application to create the template table and email tracking
@@ -97,6 +109,13 @@ Send `POST /api/admin/users` with name, email, password, phone and role
 `COUNSELLOR`. Omit `counsellorId`. Passwords require at least 12 characters.
 
 Update profiles and assignment preferences through `PATCH /api/admin/users/{id}`.
+Set `programType` when creating or updating a counsellor to specialize their
+automatic assignments. Omit it on creation or send an empty string on update
+to leave the counsellor without a specialization. New leads prefer matching
+active counsellors with automatic assignment enabled, using the existing
+rotation within that group. If there is no match, new leads use the normal
+rotation. Changing an existing lead's program type moves the lead and its
+pending follow-ups if an eligible match exists.
 Accepted fields are name, email, phone and autoAssignmentEnabled.
 Activate or deactivate accounts through `PATCH /api/admin/users/{id}/activate`
 and `PATCH /api/admin/users/{id}/deactivate`. User responses include

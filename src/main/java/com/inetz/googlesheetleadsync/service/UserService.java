@@ -14,7 +14,8 @@ public interface UserService {
         String email,
         String password,
         String phone,
-        Role role
+        Role role,
+        String programType
     ) {}
 
     record UserResponse(
@@ -23,6 +24,7 @@ public interface UserService {
         String email,
         String phone,
         Role role,
+        String programType,
         boolean active,
         boolean autoAssignmentEnabled,
         java.time.LocalDateTime lastAssignedAt,
@@ -30,7 +32,7 @@ public interface UserService {
     ) {}
 
     record UpdateUserRequest(String name, String email, String phone,
-                             Boolean autoAssignmentEnabled) {}
+                             Boolean autoAssignmentEnabled, String programType) {}
 
     UserResponse updateUser(Long id, UpdateUserRequest request);
 

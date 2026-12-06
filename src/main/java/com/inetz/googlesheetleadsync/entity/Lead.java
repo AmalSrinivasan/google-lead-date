@@ -30,7 +30,6 @@ public class Lead {
     private String phone;
 
     private String email;
-    private String course;
     private LocalDateTime leadCreatedAt;
 
     // Personal information
@@ -42,8 +41,8 @@ public class Lead {
     // Enquiry
     private String leadSource;
     private String learningMode;
-    private String primaryCourse;
-    private String secondaryCourse;
+    private String domain;
+    private String programType;
 
     private String leadStage = "NEW";
 
@@ -84,8 +83,8 @@ public class Lead {
 
 	
 	public Lead(Long id, String leadId, String spreadsheetId, String sheetName, String name, String phone, String email,
-			String course, LocalDateTime leadCreatedAt, String city, String college, String qualification,
-			Integer yearOfPassing, String leadSource, String learningMode, String primaryCourse, String secondaryCourse,
+			LocalDateTime leadCreatedAt, String city, String college, String qualification,
+			Integer yearOfPassing, String leadSource, String learningMode, String domain, String programType,
 			String leadStage, User assignedCounsellor, Boolean whatsappConsent, Boolean emailConsent,
 			LocalDateTime createdAt, LocalDateTime updatedAt) {
 		super();
@@ -96,7 +95,6 @@ public class Lead {
 		this.name = name;
 		this.phone = phone;
 		this.email = email;
-		this.course = course;
 		this.leadCreatedAt = leadCreatedAt;
 		this.city = city;
 		this.college = college;
@@ -104,8 +102,8 @@ public class Lead {
 		this.yearOfPassing = yearOfPassing;
 		this.leadSource = leadSource;
 		this.learningMode = learningMode;
-		this.primaryCourse = primaryCourse;
-		this.secondaryCourse = secondaryCourse;
+		this.domain = domain;
+		this.programType = programType;
 		this.leadStage = leadStage;
 		this.assignedCounsellor = assignedCounsellor;
 		this.whatsappConsent = whatsappConsent;
@@ -170,14 +168,6 @@ public class Lead {
 		this.email = email;
 	}
 
-	public String getCourse() {
-		return course;
-	}
-
-	public void setCourse(String course) {
-		this.course = course;
-	}
-
 	public LocalDateTime getLeadCreatedAt() {
 		return leadCreatedAt;
 	}
@@ -232,22 +222,6 @@ public class Lead {
 
 	public void setLearningMode(String learningMode) {
 		this.learningMode = learningMode;
-	}
-
-	public String getPrimaryCourse() {
-		return primaryCourse;
-	}
-
-	public void setPrimaryCourse(String primaryCourse) {
-		this.primaryCourse = primaryCourse;
-	}
-
-	public String getSecondaryCourse() {
-		return secondaryCourse;
-	}
-
-	public void setSecondaryCourse(String secondaryCourse) {
-		this.secondaryCourse = secondaryCourse;
 	}
 
 	public String getLeadStage() {

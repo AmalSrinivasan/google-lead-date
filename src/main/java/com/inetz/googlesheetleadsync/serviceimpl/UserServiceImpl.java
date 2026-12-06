@@ -59,6 +59,7 @@ public class UserServiceImpl implements UserService {
             user.getEmail(),
             user.getPhone(),
             user.getRole(),
+            user.getProgramType(),
             user.isActive(),
             user.isAutoAssignmentEnabled(),
             user.getLastAssignedAt(),
@@ -216,6 +217,7 @@ public class UserServiceImpl implements UserService {
             .password(encoder.encode(req.password()))
             .phone(req.phone())
             .role(req.role())
+            .programType(programType(req.role(), req.programType()))
             .active(true)
             .tokenVersion(0)
             .build();
@@ -361,6 +363,9 @@ public class UserServiceImpl implements UserService {
             }
         }
         if (request.phone() != null) user.setPhone(request.phone());
+        if (request.programType() != null) {
+            user.setProgramType(programType(user.getRole(), request.programType()));
+        }
         if (request.autoAssignmentEnabled() != null) {
             if (user.getRole() != Role.COUNSELLOR) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignment settings require COUNSELLOR role");
@@ -368,5 +373,19 @@ public class UserServiceImpl implements UserService {
             user.setAutoAssignmentEnabled(request.autoAssignmentEnabled());
         }
         return response(users.saveAndFlush(user));
+    }
+
+    private String programType(Role role, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        if (role != Role.COUNSELLOR) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Program type requires COUNSELLOR role");
+        }
+        String programType = value.strip();
+        if (programType.length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Program type must be 255 characters or less");
+        }
+        return programType;
     }
 }

@@ -32,11 +32,11 @@ public class LeadTools implements LmsTool {
 
             Use for:
             - Individual lead details
-            - Leads by name, course or source
+            - Leads by name, domain, program type or source
             - Lead stage and enrollment
             - Assigned counsellors
             - Leads created today or during a period
-            - Counts by course, source or stage
+            - Counts by domain, program type, source or stage
             - Leads with or without recorded follow-ups
             - Lead conversion rates
 

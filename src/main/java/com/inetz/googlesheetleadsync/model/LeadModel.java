@@ -16,7 +16,6 @@ public class LeadModel {
     private String name;
     private String phone;
     private String email;
-    private String course;
     private String leadCreatedAt;
 
     private String city;
@@ -26,8 +25,8 @@ public class LeadModel {
 
     private String leadSource;
     private String learningMode;
-    private String primaryCourse;
-    private String secondaryCourse;
+    private String domain;
+    private String programType;
 
     private String leadStage;
     private Long assignedTo;
@@ -46,8 +45,8 @@ public class LeadModel {
     }
 
 	public LeadModel(Long id, String leadId, String spreadsheetId, String sheetName, String name, String phone,
-			String email, String course, String leadCreatedAt, String city, String college, String qualification,
-			Integer yearOfPassing, String leadSource, String learningMode, String primaryCourse, String secondaryCourse,
+			String email, String leadCreatedAt, String city, String college, String qualification,
+			Integer yearOfPassing, String leadSource, String learningMode, String domain, String programType,
 			String leadStage, Long assignedTo, Boolean whatsappConsent, Boolean emailConsent, LocalDateTime createdAt,
 			LocalDateTime updatedAt) {
 		super();
@@ -58,7 +57,6 @@ public class LeadModel {
 		this.name = name;
 		this.phone = phone;
 		this.email = email;
-		this.course = course;
 		this.leadCreatedAt = leadCreatedAt;
 		this.city = city;
 		this.college = college;
@@ -66,8 +64,8 @@ public class LeadModel {
 		this.yearOfPassing = yearOfPassing;
 		this.leadSource = leadSource;
 		this.learningMode = learningMode;
-		this.primaryCourse = primaryCourse;
-		this.secondaryCourse = secondaryCourse;
+		this.domain = domain;
+		this.programType = programType;
 		this.leadStage = leadStage;
 		this.assignedTo = assignedTo;
 		this.whatsappConsent = whatsappConsent;
@@ -132,14 +130,6 @@ public class LeadModel {
 		this.email = email;
 	}
 
-	public String getCourse() {
-		return course;
-	}
-
-	public void setCourse(String course) {
-		this.course = course;
-	}
-
 	public String getLeadCreatedAt() {
 		return leadCreatedAt;
 	}
@@ -194,22 +184,6 @@ public class LeadModel {
 
 	public void setLearningMode(String learningMode) {
 		this.learningMode = learningMode;
-	}
-
-	public String getPrimaryCourse() {
-		return primaryCourse;
-	}
-
-	public void setPrimaryCourse(String primaryCourse) {
-		this.primaryCourse = primaryCourse;
-	}
-
-	public String getSecondaryCourse() {
-		return secondaryCourse;
-	}
-
-	public void setSecondaryCourse(String secondaryCourse) {
-		this.secondaryCourse = secondaryCourse;
 	}
 
 	public String getLeadStage() {

@@ -33,7 +33,7 @@ public class AnalyticsTools implements LmsTool {
 
             Use for:
             - Total lead counts
-            - Course-wise analysis
+            - Analysis by domain or program type
             - Source-wise analysis
             - User-wise lead performance
             - Enrolled lead counts

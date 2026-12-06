@@ -34,8 +34,6 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     
     
     
-    //ai related
-    List<Lead> findTop50ByCourseContainingIgnoreCase(String course);
 
 
 

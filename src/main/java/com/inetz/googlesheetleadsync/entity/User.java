@@ -44,6 +44,8 @@ public class User {
     @Column(nullable = false, length = 30)
     private Role role;
 
+    private String programType;
+
     @Builder.Default
     @Column(nullable = false)
     private boolean autoAssignmentEnabled = true;

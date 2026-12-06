@@ -330,7 +330,7 @@ public class GroqToolCallingService {
             DATABASE SCHEMA
 
             leads:
-            id, leadId, name, course,
+            id, leadId, name, domain, programType,
             leadSource, leadStage, sheetName,
             city, college, qualification,
             learningMode, createdAt,
@@ -347,7 +347,7 @@ public class GroqToolCallingService {
             id, type, status, outcome,
             scheduledAt, completedAt,
             lead.id, lead.name,
-            lead.course, lead.leadStage,
+            lead.domain, lead.programType, lead.leadStage,
             assignedTo.id,
             assignedTo.name
 
@@ -357,7 +357,7 @@ public class GroqToolCallingService {
             followUp.id,
             followUp.lead.id,
             followUp.lead.name,
-            followUp.lead.course
+            followUp.lead.domain, followUp.lead.programType
 
             OPERATIONS
 

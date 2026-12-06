@@ -34,7 +34,7 @@ public class LmsQueryExecutor {
     private static final Map<String, Set<String>> FIELDS =
         Map.of(
             "leads", Set.of(
-                "id", "leadId", "name", "course",
+                "id", "leadId", "name", "domain", "programType",
                 "leadSource", "leadStage",
                 "sheetName", "city", "college",
                 "qualification", "learningMode",
@@ -50,7 +50,7 @@ public class LmsQueryExecutor {
                 "id", "type", "status", "outcome",
                 "scheduledAt", "completedAt",
                 "lead.id", "lead.name",
-                "lead.course", "lead.leadStage",
+                "lead.domain", "lead.programType", "lead.leadStage",
                 "assignedTo.id", "assignedTo.name"
             ),
             "gmail_sender", Set.of(
@@ -58,14 +58,14 @@ public class LmsQueryExecutor {
                 "createdAt", "sentAt",
                 "followUp.id", "followUp.lead.id",
                 "followUp.lead.name",
-                "followUp.lead.course"
+                "followUp.lead.domain", "followUp.lead.programType"
             )
         );
 
     private static final Map<String, List<String>> DEFAULTS =
         Map.of(
             "leads", List.of(
-                "id", "name", "course",
+                "id", "name", "domain", "programType",
                 "leadStage", "leadSource"
             ),
             "counsellors", List.of(

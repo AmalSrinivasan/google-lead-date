@@ -174,7 +174,6 @@ public class LeadServiceImpl implements LeadService {
         lead.setName(model.getName());
         lead.setPhone(normalizePhone(model.getPhone()));
         lead.setEmail(model.getEmail());
-        lead.setCourse(model.getCourse());
         lead.setLeadCreatedAt(
             parseDate(model.getLeadCreatedAt())
         );
@@ -192,13 +191,8 @@ public class LeadServiceImpl implements LeadService {
 
         lead.setLearningMode(model.getLearningMode());
 
-        lead.setPrimaryCourse(
-            model.getPrimaryCourse() != null
-                ? model.getPrimaryCourse()
-                : model.getCourse()
-        );
-
-        lead.setSecondaryCourse(model.getSecondaryCourse());
+        lead.setDomain(model.getDomain());
+        lead.setProgramType(model.getProgramType());
 
         lead.setLeadStage(
             model.getLeadStage() != null
@@ -234,7 +228,6 @@ public class LeadServiceImpl implements LeadService {
         model.setName(lead.getName());
         model.setPhone(lead.getPhone());
         model.setEmail(lead.getEmail());
-        model.setCourse(lead.getCourse());
 
         if (lead.getLeadCreatedAt() != null) {
             model.setLeadCreatedAt(
@@ -249,8 +242,8 @@ public class LeadServiceImpl implements LeadService {
 
         model.setLeadSource(lead.getLeadSource());
         model.setLearningMode(lead.getLearningMode());
-        model.setPrimaryCourse(lead.getPrimaryCourse());
-        model.setSecondaryCourse(lead.getSecondaryCourse());
+        model.setDomain(lead.getDomain());
+        model.setProgramType(lead.getProgramType());
         model.setLeadStage(lead.getLeadStage());
 
         model.setAssignedTo(
@@ -279,18 +272,45 @@ public class LeadServiceImpl implements LeadService {
             return;
         }
 
-        List<User> available =
-            counsellorRepository.lockEligibleCounsellors();
-
+        List<User> available = counsellorRepository.lockEligibleCounsellors();
         if (available.isEmpty()) {
             return;
         }
 
-        User selected = available.get(0);
+        User selected = available.stream()
+            .filter(user -> matchesProgramType(lead.getProgramType(), user.getProgramType()))
+            .findFirst()
+            .orElse(available.get(0));
+        assignAutomatically(lead, selected);
+    }
 
-        lead.setAssignedCounsellor(selected);
+    private boolean matchesProgramType(String first, String second) {
+        return first != null && !first.isBlank() && second != null
+            && first.strip().equalsIgnoreCase(second.strip());
+    }
+
+    private void reassignForProgramType(Lead lead) {
+        String programType = lead.getProgramType();
+        if (programType.isBlank()) {
+            return;
+        }
+        User current = lead.getAssignedCounsellor();
+        if (current != null && matchesProgramType(programType, current.getProgramType())) {
+            return;
+        }
+        counsellorRepository.lockEligibleCounsellors().stream()
+            .filter(user -> matchesProgramType(programType, user.getProgramType()))
+            .findFirst()
+            .ifPresent(user -> assignAutomatically(lead, user));
+    }
+
+    private void assignAutomatically(Lead lead, User selected) {
+        if (lead.getId() == null) {
+            lead.setAssignedCounsellor(selected);
+        } else {
+            moveLeadAndPendingFollowUps(lead, selected);
+        }
         selected.setLastAssignedAt(LocalDateTime.now());
-
         counsellorRepository.save(selected);
     }
 
@@ -398,7 +418,7 @@ public class LeadServiceImpl implements LeadService {
             Long id,
             LeadModel model) {
 
-        Lead lead = findLead(id);
+        Lead lead = lockLead(id);
 
         // SECURITY CHECK:
         // User can update only assigned leads.
@@ -432,8 +452,6 @@ public class LeadServiceImpl implements LeadService {
         if (model.getEmail() != null)
             lead.setEmail(model.getEmail());
 
-        if (model.getCourse() != null)
-            lead.setCourse(model.getCourse());
 
         if (model.getCity() != null)
             lead.setCity(model.getCity());
@@ -453,11 +471,16 @@ public class LeadServiceImpl implements LeadService {
         if (model.getLearningMode() != null)
             lead.setLearningMode(model.getLearningMode());
 
-        if (model.getPrimaryCourse() != null)
-            lead.setPrimaryCourse(model.getPrimaryCourse());
+        if (model.getDomain() != null)
+            lead.setDomain(model.getDomain());
 
-        if (model.getSecondaryCourse() != null)
-            lead.setSecondaryCourse(model.getSecondaryCourse());
+        if (model.getProgramType() != null) {
+            String previousProgramType = lead.getProgramType();
+            lead.setProgramType(model.getProgramType().strip());
+            if (!matchesProgramType(previousProgramType, lead.getProgramType())) {
+                reassignForProgramType(lead);
+            }
+        }
 
         if (model.getLeadStage() != null)
             lead.setLeadStage(model.getLeadStage());
@@ -467,9 +490,6 @@ public class LeadServiceImpl implements LeadService {
 
         if (model.getEmailConsent() != null)
             lead.setEmailConsent(model.getEmailConsent());
-
-        // Counsellors cannot change assignedTo.
-        // Reassignment uses a separate ADMIN-only API.
 
         return toModel(
             leadRepository.saveAndFlush(lead)
@@ -486,7 +506,7 @@ public class LeadServiceImpl implements LeadService {
             Long id,
             Long counsellorId) {
 
-        Lead lead = findLead(id);
+        Lead lead = lockLead(id);
 
         User target = counsellorRepository.findByIdAndRole(counsellorId, Role.COUNSELLOR)
             .orElseThrow(() -> new ResponseStatusException(
@@ -501,11 +521,21 @@ public class LeadServiceImpl implements LeadService {
             );
         }
 
-        lead.setAssignedCounsellor(target);
+        moveLeadAndPendingFollowUps(lead, target);
+        return toModel(leadRepository.saveAndFlush(lead));
+    }
 
+    private Lead lockLead(Long id) {
+        return leadRepository.lockById(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Lead not found")
+        );
+    }
+
+    private void moveLeadAndPendingFollowUps(Lead lead, User target) {
+        lead.setAssignedCounsellor(target);
         List<LeadFollowUp> pending = followUpRepository
             .findByLead_IdAndStatusIgnoreCase(
-                id,
+                lead.getId(),
                 "PENDING"
             );
 
@@ -514,10 +544,6 @@ public class LeadServiceImpl implements LeadService {
         }
 
         followUpRepository.saveAll(pending);
-
-        return toModel(
-            leadRepository.saveAndFlush(lead)
-        );
     }
 
     // =========================================

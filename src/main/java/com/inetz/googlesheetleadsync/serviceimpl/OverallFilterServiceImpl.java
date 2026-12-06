@@ -89,6 +89,8 @@ public class OverallFilterServiceImpl
                 FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE()
                   AND TABLE_NAME = :table
+                  AND (TABLE_NAME <> 'leads'
+                       OR COLUMN_NAME NOT IN ('course', 'primary_course', 'secondary_course'))
                 ORDER BY ORDINAL_POSITION
                 """,
                 params

@@ -3,12 +3,14 @@ package com.inetz.googlesheetleadsync;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 
 import java.util.Optional;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -19,18 +21,77 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.inetz.googlesheetleadsync.entity.Lead;
+import com.inetz.googlesheetleadsync.entity.LeadFollowUp;
 import com.inetz.googlesheetleadsync.entity.Role;
 import com.inetz.googlesheetleadsync.entity.User;
 import com.inetz.googlesheetleadsync.model.LeadFollowUpModel;
+import com.inetz.googlesheetleadsync.model.LeadModel;
 import com.inetz.googlesheetleadsync.repository.LeadFollowUpRepository;
 import com.inetz.googlesheetleadsync.repository.LeadRepository;
 import com.inetz.googlesheetleadsync.repository.UserRepository;
 import com.inetz.googlesheetleadsync.security.AccessService;
 import com.inetz.googlesheetleadsync.serviceimpl.AuthServiceImpl;
 import com.inetz.googlesheetleadsync.serviceimpl.LeadFollowUpServiceImpl;
+import com.inetz.googlesheetleadsync.serviceimpl.LeadServiceImpl;
 import com.inetz.googlesheetleadsync.utils.JwtService;
 
 class UserAccountFlowTests {
+
+    @Test
+    void newLeadsPreferMatchesAndFallBackToTheNormalRotation() {
+        var leads = mock(LeadRepository.class);
+        var users = mock(UserRepository.class);
+        var service = new LeadServiceImpl(leads, users, mock(LeadFollowUpRepository.class), mock(AccessService.class));
+        var general = User.builder().id(1L).role(Role.COUNSELLOR).build();
+        var intern = User.builder().id(2L).role(Role.COUNSELLOR).programType("Internship").build();
+        var anotherIntern = User.builder().id(3L).role(Role.COUNSELLOR).programType("Internship").build();
+        when(users.lockEligibleCounsellors()).thenReturn(
+            List.of(general, intern, anotherIntern),
+            List.of(general, anotherIntern, intern),
+            List.of(general, intern, anotherIntern)
+        );
+        when(leads.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        var request = new LeadModel();
+        request.setPhone("9999999991");
+        request.setProgramType(" internship ");
+        assertEquals(2L, service.createLead(request).getAssignedTo());
+        assertEquals(3L, service.createLead(request).getAssignedTo());
+
+        request.setProgramType("Certification");
+        assertEquals(1L, service.createLead(request).getAssignedTo());
+    }
+
+    @Test
+    void aProgramTypeChangeMovesTheLeadAndPendingFollowUpsOnlyWhenThereIsAMatch() {
+        var leads = mock(LeadRepository.class);
+        var users = mock(UserRepository.class);
+        var followUps = mock(LeadFollowUpRepository.class);
+        var access = mock(AccessService.class);
+        var course = User.builder().id(1L).role(Role.COUNSELLOR).programType("Course").build();
+        var intern = User.builder().id(2L).role(Role.COUNSELLOR).programType("Internship").build();
+        var lead = new Lead();
+        lead.setId(17L);
+        lead.setAssignedCounsellor(course);
+        lead.setProgramType("Course");
+        var pending = new LeadFollowUp();
+        pending.setAssignedTo(course);
+        when(leads.lockById(17L)).thenReturn(Optional.of(lead));
+        when(leads.saveAndFlush(lead)).thenReturn(lead);
+        when(users.lockEligibleCounsellors()).thenReturn(List.of(course, intern));
+        when(followUps.findByLead_IdAndStatusIgnoreCase(17L, "PENDING")).thenReturn(List.of(pending));
+        when(access.currentUser()).thenReturn(course);
+
+        var service = new LeadServiceImpl(leads, users, followUps, access);
+        var request = new LeadModel();
+        request.setProgramType("Certification");
+        assertEquals(1L, service.updateLead(17L, request).getAssignedTo());
+        verify(followUps, never()).saveAll(any());
+
+        request.setProgramType("Internship");
+        assertEquals(2L, service.updateLead(17L, request).getAssignedTo());
+        assertEquals(2L, pending.getAssignedTo().getId());
+        verify(followUps).saveAll(List.of(pending));
+    }
 
     @Test
     void counsellorCreatesFollowUpsOnlyForTheirAssignedLeads() {
