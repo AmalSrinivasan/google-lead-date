@@ -17,6 +17,7 @@ public interface LeadService {
     LeadModel createLead(LeadModel model);
     List<LeadModel> getAllLeads();
     LeadModel getLeadById(Long id);
+    Page<LeadModel> getHighPriorityLeads(Pageable pageable);
     LeadModel updateLead(Long id, LeadModel model);
     void deleteLead(Long id);
 

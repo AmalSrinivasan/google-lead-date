@@ -23,6 +23,24 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     @Query("select l from Lead l where l.id = :id")
     Optional<Lead> lockById(@Param("id") Long id);
 
+    @Query("""
+        select l from Lead l left join l.assignedCounsellor owner
+        where l.aiRating > 7 and (:ownerId is null or owner.id = :ownerId)
+        order by l.aiRating desc, l.id asc
+        """)
+    Page<Lead> findHighPriority(@Param("ownerId") Long ownerId, Pageable pageable);
+
+    @Query("""
+        select l.id from Lead l
+        where l.id > :afterId and l.emailConsent = true and l.email is not null
+          and l.assignedCounsellor.active = true
+        order by l.id
+        """)
+    List<Long> findAutomaticEmailCandidates(@Param("afterId") long afterId, Pageable pageable);
+
+    @Query("select count(g) > 0 from GmailSender g where g.automaticLead.id = :leadId")
+    boolean hasAutomaticEmailHistory(@Param("leadId") Long leadId);
+
     boolean existsByLeadId(String leadId);
     boolean existsByPhone(String phone);
     boolean existsByPhoneAndIdNot(String phone, Long id);

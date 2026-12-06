@@ -32,6 +32,7 @@ import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -43,6 +44,7 @@ class AutomaticEmailTests {
 
     private final GmailSenderRepository history = mock(GmailSenderRepository.class);
     private final LeadFollowUpRepository followUps = mock(LeadFollowUpRepository.class);
+    private final LeadRepository leads = mock(LeadRepository.class);
     private final EmailTemplateRepository templates = mock(EmailTemplateRepository.class);
     private final JavaMailSender mail = mock(JavaMailSender.class);
     private final AccessService access = mock(AccessService.class);
@@ -57,6 +59,7 @@ class AutomaticEmailTests {
         lead.setEmail("lead@example.com");
         lead.setEmailConsent(true);
         lead.setAssignedCounsellor(assignee);
+        lead.setAssignedAt(LocalDateTime.of(2025, 1, 1, 9, 0));
         followUp.setId(34L);
         followUp.setLead(lead);
         followUp.setAssignedTo(assignee);
@@ -66,6 +69,8 @@ class AutomaticEmailTests {
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
         when(followUps.lockById(34L)).thenReturn(Optional.of(followUp));
+        when(leads.lockById(21L)).thenReturn(Optional.of(lead));
+        when(leads.findById(21L)).thenReturn(Optional.of(lead));
         when(mail.createMimeMessage()).thenAnswer(call ->
             new MimeMessage(Session.getInstance(new Properties()))
         );
@@ -77,19 +82,19 @@ class AutomaticEmailTests {
         });
 
         service = new GmailSenderServiceImpl(
-            history, followUps, mock(LeadRepository.class), mail, access,
+            history, followUps, leads, mail, access,
             mock(EntityManager.class), templates, transactions, "sender@example.com"
         );
     }
 
     @Test
-    void aNewLeadStartsAtStepOneAndReceivesTheSavedImage() throws Exception {
+    void anAssignedLeadReceivesTheSavedImageWithoutUsingAFollowUp() throws Exception {
         EmailTemplate template = useSharedTemplate(1);
         template.setImageFilename("brochure.png");
         template.setImageContentType("image/png");
         template.setImageData(PNG);
 
-        service.sendAutomatic(34L);
+        service.sendAutomatic(21L, template.getId());
 
         ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mail).send(sent.capture());
@@ -99,52 +104,67 @@ class AutomaticEmailTests {
         assertArrayEquals(PNG, attachment.getInputStream().readAllBytes());
         GmailSender record = history.findById(55L).orElseThrow();
         assertEquals(List.of("brochure.png"), record.getAttachmentNames());
-        assertEquals(1, record.getAutomaticStep());
-        assertEquals(followUp.getCreatedAt(), record.getScheduledAt());
+        assertNull(record.getFollowUp());
+        assertEquals(21L, record.getAutomaticLead().getId());
+        assertEquals(lead.getAssignedAt(), record.getScheduledAt());
         assertEquals(1, lead.getAutomaticEmailSentCount());
         assertEquals(0, lead.getManualEmailSentCount());
-        assertEquals("COMPLETED", followUp.getStatus());
+        assertEquals("PENDING", followUp.getStatus());
+        verifyNoInteractions(followUps);
     }
 
     @Test
-    void seventhAutomaticSendStopsAutomationButManualSendStillWorks() {
-        lead.setAutomaticEmailSentCount(6);
-        useSharedTemplate(7);
-        followUp.setScheduledAt(LocalDateTime.of(2025, 1, 1, 9, 0));
-        service.sendAutomatic(34L);
-        assertEquals(7, lead.getAutomaticEmailSentCount());
-
-        LeadFollowUp next = new LeadFollowUp();
-        next.setId(35L);
-        next.setLead(lead);
-        next.setAssignedTo(followUp.getAssignedTo());
-        next.setType("EMAIL");
-        when(followUps.lockById(35L)).thenReturn(Optional.of(next));
-        service.sendAutomatic(35L);
+    void automationContinuesPastSevenAndManualSendStillWorks() {
+        lead.setAutomaticEmailSentCount(7);
+        var template = useSharedTemplate(8);
+        service.sendAutomatic(21L, template.getId());
+        assertEquals(8, lead.getAutomaticEmailSentCount());
         verify(mail, times(1)).send(any(MimeMessage.class));
 
-        when(access.currentUser()).thenReturn(next.getAssignedTo());
+        when(access.currentUser()).thenReturn(followUp.getAssignedTo());
         when(history.countByFollowUp_Lead_IdAndAutomaticStepIsNullAndStatus(21L, "SENT")).thenReturn(1L);
         var image = new MockMultipartFile("attachments", "brochure.png", "image/png", PNG);
-        var result = service.sendEmail(35L, "Manual subject", "Manual message",
+        var result = service.sendEmail(34L, "Manual subject", "Manual message",
             new MockMultipartFile[] {image});
 
         verify(mail, times(2)).send(any(MimeMessage.class));
         assertEquals(List.of("brochure.png"), result.getAttachmentNames());
-        assertEquals(7, lead.getAutomaticEmailSentCount());
+        assertEquals(8, lead.getAutomaticEmailSentCount());
         assertEquals(1, lead.getManualEmailSentCount());
     }
 
     @Test
-    void anExistingStepClaimPreventsAnotherAutomaticSubmission() {
-        useSharedTemplate(1);
-        when(history.findByAutomaticLeadIdAndAutomaticStep(21L, 1))
-            .thenReturn(Optional.of(new GmailSender()));
+    void anExistingTemplateAttemptSkipsOnlyThatTemplate() {
+        var first = useSharedTemplate(1);
+        var second = useSharedTemplate(2);
+        second.setScopeId(13L);
+        lead.setEmail(" LEAD@example.com ");
+        when(history.hasTemplateAttempt(first.getId(), "lead@example.com")).thenReturn(true);
 
-        service.sendAutomatic(34L);
+        service.sendAutomatic(21L, first.getId());
 
         verifyNoInteractions(mail);
         assertEquals(0, lead.getAutomaticEmailSentCount());
+        service.sendAutomatic(21L, second.getId());
+        verify(mail).send(any(MimeMessage.class));
+        assertEquals(1, lead.getAutomaticEmailSentCount());
+    }
+
+    @Test
+    void templatesUseIndependentDatesAndOnlyDueTemplatesAreReturnedInOrder() {
+        var fixed = mock(EmailTemplateRepository.Timing.class);
+        when(fixed.getId()).thenReturn(1L);
+        when(fixed.getSendAt()).thenReturn(lead.getAssignedAt().plusDays(2));
+        var delayed = mock(EmailTemplateRepository.Timing.class);
+        when(delayed.getId()).thenReturn(2L);
+        when(delayed.getDelayMinDays()).thenReturn(1);
+        when(delayed.getDelayMaxDays()).thenReturn(1);
+        var future = mock(EmailTemplateRepository.Timing.class);
+        when(future.getId()).thenReturn(3L);
+        when(future.getSendAt()).thenReturn(lead.getAssignedAt().plusDays(5));
+        when(templates.findUnsentTimings(13L, "lead@example.com"))
+            .thenReturn(List.of(future, fixed, delayed));
+        assertEquals(List.of(2L, 1L), service.dueTemplateIds(21L, lead.getAssignedAt().plusDays(2)));
     }
 
     @Test
@@ -157,10 +177,11 @@ class AutomaticEmailTests {
             "Brochure", "Your brochure", "Please see the attachment.", null, 0, 0, true
         );
         EmailTemplate template = new EmailTemplateController(templates, access)
-            .saveWithAttachment(1, request, null, file).data();
-        when(templates.findByScopeIdAndStepNumber(13L, 1)).thenReturn(Optional.of(template));
+            .saveWithAttachment(12, request, null, file).data();
+        template.setId(90L);
+        when(templates.findById(90L)).thenReturn(Optional.of(template));
 
-        service.sendAutomatic(34L);
+        service.sendAutomatic(21L, 90L);
 
         ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mail).send(sent.capture());
@@ -173,11 +194,11 @@ class AutomaticEmailTests {
 
     private EmailTemplate useSharedTemplate(int step) {
         EmailTemplate template = new EmailTemplate();
-        template.setId(89L);
+        template.setId(88L + step);
         template.setSubject("Follow-up");
         template.setBody("Thank you for your enquiry.");
         template.setActive(true);
-        when(templates.findByScopeIdAndStepNumber(0, step)).thenReturn(Optional.of(template));
+        when(templates.findById(template.getId())).thenReturn(Optional.of(template));
         return template;
     }
 }

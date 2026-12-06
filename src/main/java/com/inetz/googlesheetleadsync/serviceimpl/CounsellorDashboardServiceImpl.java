@@ -511,13 +511,16 @@ public class CounsellorDashboardServiceImpl
 
         if (emailLinked) {
 
+            String emailLead = "f." + qi(followUpLeadColumn);
+            if (hasColumn("gmail_sender", "automatic_lead_id")) {
+                emailLead = "COALESCE(" + emailLead + ", g.automatic_lead_id)";
+            }
             String emailQuery =
                 "SELECT COUNT(*) " +
                 "FROM gmail_sender g " +
-                "JOIN lead_follow_up f ON f.id = g." +
+                "LEFT JOIN lead_follow_up f ON f.id = g." +
                 qi(emailFollowUpColumn) + " " +
-                "JOIN leads l ON l.id = f." +
-                qi(followUpLeadColumn) + " " +
+                "JOIN leads l ON l.id = " + emailLead + " " +
                 "WHERE l." + leadFk + " = ? " +
                 "AND g.status = ?";
 

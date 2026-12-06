@@ -27,15 +27,15 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class GmailSenderServiceImpl implements GmailSenderService {
 
-    private static final int AUTOMATIC_STEP_LIMIT = 7;
     private static final ZoneId EMAIL_ZONE = ZoneId.of("Asia/Kolkata");
     private static final Set<String> CLOSED_STAGES = Set.of(
         "CLOSED", "CONVERTED", "ENROLLED", "LOST"
@@ -99,14 +99,14 @@ public class GmailSenderServiceImpl implements GmailSenderService {
         LeadFollowUp followUp = gmail.getFollowUp();
 
         model.setId(gmail.getId());
-        model.setFollowUpId(followUp.getId());
-        model.setLeadId(followUp.getLead().getId());
-
-        model.setCounsellorId(
-            followUp.getAssignedTo() == null
-                ? null
-                : followUp.getAssignedTo().getId()
-        );
+        if (followUp != null) {
+            model.setFollowUpId(followUp.getId());
+            model.setLeadId(followUp.getLead().getId());
+            model.setCounsellorId(followUp.getAssignedTo() == null ? null : followUp.getAssignedTo().getId());
+        } else {
+            model.setLeadId(gmail.getAutomaticLead().getId());
+            model.setCounsellorId(gmail.getAutomaticCounsellorId());
+        }
 
         model.setSenderEmail(gmail.getSenderEmail());
         model.setRecipientEmail(gmail.getRecipientEmail());
@@ -333,75 +333,85 @@ public class GmailSenderServiceImpl implements GmailSenderService {
         return deliver(gmailId, subject, message, attachments, fileNames, null);
     }
 
-    void sendAutomatic(Long followUpId) {
-        AutomaticEmail email = transactionTemplate.execute(tx -> claimAutomatic(followUpId));
+    List<Long> dueTemplateIds(Long leadId, LocalDateTime now) {
+        return transactionTemplate.execute(tx -> {
+            Lead lead = leadRepository.findById(leadId).orElse(null);
+            if (!eligibleForAutomation(lead)) {
+                return List.of();
+            }
+            return templates.findUnsentTimings(lead.getAssignedCounsellor().getId(), recipient(lead))
+                .stream()
+                .map(template -> new DueTemplate(template.getId(), scheduledAt(lead, template.getId(),
+                    template.getSendAt(), template.getDelayMinDays(), template.getDelayMaxDays())))
+                .filter(template -> !template.scheduledAt().isAfter(now))
+                .sorted(Comparator.comparing(DueTemplate::scheduledAt).thenComparing(DueTemplate::id))
+                .map(DueTemplate::id)
+                .toList();
+        });
+    }
+
+    void sendAutomatic(Long leadId, Long templateId) {
+        AutomaticEmail email = transactionTemplate.execute(tx -> claimAutomatic(leadId, templateId));
         if (email != null) {
             deliver(email.id(), email.subject(), email.message(), null, List.of(), email.image());
         }
     }
 
-    private AutomaticEmail claimAutomatic(Long followUpId) {
-        LeadFollowUp followUp = followUpRepository.lockById(followUpId).orElse(null);
-        if (followUp == null || !"PENDING".equalsIgnoreCase(followUp.getStatus())
-                || !"EMAIL".equalsIgnoreCase(followUp.getType())
-                || gmailRepository.existsByFollowUp_Id(followUpId)) {
-            return null;
+    private boolean eligibleForAutomation(Lead lead) {
+        if (lead == null) {
+            return false;
         }
-
-        Lead lead = followUp.getLead();
-        entityManager.refresh(lead, LockModeType.PESSIMISTIC_WRITE);
-        User assignee = followUp.getAssignedTo();
+        User assignee = lead.getAssignedCounsellor();
         String stage = lead.getLeadStage();
-        if (!Boolean.TRUE.equals(lead.getEmailConsent())
-                || lead.getEmail() == null || lead.getEmail().isBlank()
-                || assignee == null || !assignee.isActive() || assignee.getRole() != Role.COUNSELLOR
-                || lead.getAssignedCounsellor() == null
-                || !assignee.getId().equals(lead.getAssignedCounsellor().getId())
-                || (stage != null && CLOSED_STAGES.contains(stage.trim().toUpperCase(Locale.ROOT)))) {
+        return Boolean.TRUE.equals(lead.getEmailConsent())
+            && lead.getEmail() != null && !lead.getEmail().isBlank()
+            && assignee != null && assignee.isActive() && assignee.getRole() == Role.COUNSELLOR
+            && (stage == null || !CLOSED_STAGES.contains(stage.strip().toUpperCase(Locale.ROOT)));
+    }
+
+    private String recipient(Lead lead) {
+        return lead.getEmail().strip().toLowerCase(Locale.ROOT);
+    }
+
+    private LocalDateTime scheduledAt(
+            Lead lead, Long templateId, LocalDateTime fixedDate, int minDays, int maxDays) {
+        if (fixedDate != null) {
+            return fixedDate;
+        }
+        LocalDateTime base = lead.getAssignedAt() == null ? lead.getCreatedAt() : lead.getAssignedAt();
+        int delay = minDays + Math.floorMod(
+            Objects.hash(lead.getId(), templateId, base), maxDays - minDays + 1
+        );
+        return base.plusDays(delay);
+    }
+
+    private AutomaticEmail claimAutomatic(Long leadId, Long templateId) {
+        Lead lead = leadRepository.lockById(leadId).orElse(null);
+        if (!eligibleForAutomation(lead)) {
             return null;
         }
-
-        int step = lead.getAutomaticEmailSentCount() + 1;
-        if (step > AUTOMATIC_STEP_LIMIT
-                || gmailRepository.findByAutomaticLeadIdAndAutomaticStep(lead.getId(), step).isPresent()) {
+        Long ownerId = lead.getAssignedCounsellor().getId();
+        EmailTemplate template = templates.findById(templateId).orElse(null);
+        String recipient = recipient(lead);
+        if (template == null || template.isDeleted() || !template.isActive()
+                || (template.getScopeId() != 0 && template.getScopeId() != ownerId)
+                || gmailRepository.hasTemplateAttempt(templateId, recipient)) {
             return null;
         }
-
-        EmailTemplate template = templates.findByScopeIdAndStepNumber(assignee.getId(), step)
-            .filter(personal -> !personal.isDeleted())
-            .or(() -> templates.findByScopeIdAndStepNumber(0, step))
-            .orElse(null);
-        if (template == null || template.isDeleted() || !template.isActive()) {
-            return null;
-        }
-
-        LocalDateTime now = LocalDateTime.now(EMAIL_ZONE);
-        LocalDateTime scheduledAt = followUp.getScheduledAt();
-        if (scheduledAt == null) {
-            scheduledAt = template.getSendAt();
-            if (scheduledAt == null) {
-                LocalDateTime base = step == 1 ? followUp.getCreatedAt()
-                    : gmailRepository.findByAutomaticLeadIdAndAutomaticStep(lead.getId(), step - 1)
-                        .map(GmailSender::getSentAt).orElse(now);
-                int delayDays = ThreadLocalRandom.current().nextInt(
-                    template.getDelayMinDays(), template.getDelayMaxDays() + 1
-                );
-                scheduledAt = (base == null ? now : base).plusDays(delayDays);
-            }
-            followUp.setScheduledAt(scheduledAt);
-        }
-        if (scheduledAt.isAfter(now)) {
+        LocalDateTime scheduled = scheduledAt(lead, templateId, template.getSendAt(),
+            template.getDelayMinDays(), template.getDelayMaxDays());
+        if (scheduled.isAfter(LocalDateTime.now(EMAIL_ZONE))) {
             return null;
         }
 
         GmailSender gmail = new GmailSender();
-        gmail.setFollowUp(followUp);
-        gmail.setAutomaticLeadId(lead.getId());
-        gmail.setAutomaticStep(step);
+        gmail.setAutomaticLead(lead);
+        gmail.setAutomaticCounsellorId(ownerId);
+        gmail.setAutomaticRecipient(recipient);
         gmail.setEmailTemplate(template);
-        gmail.setScheduledAt(scheduledAt);
+        gmail.setScheduledAt(scheduled);
         gmail.setSenderEmail(senderEmail);
-        gmail.setRecipientEmail(lead.getEmail().trim().toLowerCase(Locale.ROOT));
+        gmail.setRecipientEmail(recipient);
         gmail.setSubject(template.getSubject());
         gmail.setMessage(template.getBody());
         TemplateImage image = null;
@@ -414,6 +424,8 @@ public class GmailSenderServiceImpl implements GmailSenderService {
             gmailRepository.saveAndFlush(gmail).getId(), gmail.getSubject(), gmail.getMessage(), image
         );
     }
+
+    private record DueTemplate(Long id, LocalDateTime scheduledAt) {}
 
     private record AutomaticEmail(Long id, String subject, String message, TemplateImage image) {}
 
@@ -484,17 +496,17 @@ public class GmailSenderServiceImpl implements GmailSenderService {
 
             if (error == null) {
 
-                LeadFollowUp followUp = followUpRepository.lockById(gmail.getFollowUp().getId())
-                    .orElseThrow();
-                Lead lead = followUp.getLead();
+                LeadFollowUp followUp = gmail.getFollowUp() == null ? null :
+                    followUpRepository.lockById(gmail.getFollowUp().getId()).orElseThrow();
+                Lead lead = followUp == null ? gmail.getAutomaticLead() : followUp.getLead();
                 entityManager.refresh(lead, LockModeType.PESSIMISTIC_WRITE);
 
                 gmail.setStatus("SENT");
                 gmail.setSentAt(LocalDateTime.now(EMAIL_ZONE));
                 gmail.setErrorMessage(null);
 
-                if (gmail.getAutomaticStep() != null) {
-                    lead.setAutomaticEmailSentCount(gmail.getAutomaticStep());
+                if (followUp == null) {
+                    lead.setAutomaticEmailSentCount(lead.getAutomaticEmailSentCount() + 1);
                 } else {
                     gmailRepository.flush();
                     lead.setManualEmailSentCount(Math.toIntExact(
@@ -509,7 +521,7 @@ public class GmailSenderServiceImpl implements GmailSenderService {
                 // because sending an email does not mean
                 // the call/meeting/WhatsApp follow-up is done.
 
-                if ("EMAIL".equalsIgnoreCase(
+                if (followUp != null && "EMAIL".equalsIgnoreCase(
                         followUp.getType())) {
 
                     followUp.setStatus("COMPLETED");
@@ -579,7 +591,7 @@ public class GmailSenderServiceImpl implements GmailSenderService {
         }
 
         return gmailRepository
-            .findByFollowUp_Lead_IdOrderByCreatedAtDesc(
+            .findByLeadId(
                 leadId
             )
             .stream()

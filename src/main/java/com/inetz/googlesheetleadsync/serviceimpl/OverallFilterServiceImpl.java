@@ -240,6 +240,7 @@ public class OverallFilterServiceImpl
             "gmail_sender",
             "leads",
             schema.get("gmail_sender"),
+            "automatic_lead_id",
             "lead_id",
             "leads_id"
         );
@@ -251,7 +252,9 @@ public class OverallFilterServiceImpl
                 "gmail_sender",
                 " LEFT JOIN gmail_sender g " +
                 " ON g." + quote(gmailFollowUpFk) +
-                " = f.id "
+                " = f.id " + (gmailLeadFk == null ? "" :
+                    " OR (g." + quote(gmailFollowUpFk) + " IS NULL AND g."
+                        + quote(gmailLeadFk) + " = l.id) ")
             );
 
         } else if (gmailLeadFk != null) {

@@ -244,6 +244,7 @@ public class LeadServiceImpl implements LeadService {
         model.setLearningMode(lead.getLearningMode());
         model.setDomain(lead.getDomain());
         model.setProgramType(lead.getProgramType());
+        model.setAiRating(lead.getAiRating());
         model.setLeadStage(lead.getLeadStage());
 
         model.setAssignedTo(
@@ -395,6 +396,14 @@ public class LeadServiceImpl implements LeadService {
             .stream()
             .map(this::toModel)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadModel> getHighPriorityLeads(Pageable pageable) {
+        User actor = accessService.currentUser();
+        Long ownerId = actor.getRole() == Role.COUNSELLOR ? actor.getId() : null;
+        return leadRepository.findHighPriority(ownerId, pageable).map(this::toModel);
     }
 
     // =========================================
@@ -585,13 +594,17 @@ public class LeadServiceImpl implements LeadService {
     @Transactional
     public void deleteLead(Long id) {
 
-        Lead lead = findLead(id);
+        Lead lead = lockLead(id);
 
         if (followUpRepository.countByLead_Id(id) > 0) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Lead has follow-up history; deletion blocked"
             );
+        }
+
+        if (leadRepository.hasAutomaticEmailHistory(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Lead has automatic email history; deletion blocked");
         }
 
         leadRepository.delete(lead);

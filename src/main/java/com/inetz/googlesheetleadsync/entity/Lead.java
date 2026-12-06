@@ -44,11 +44,15 @@ public class Lead {
     private String domain;
     private String programType;
 
+    @Column(precision = 3, scale = 1)
+    private java.math.BigDecimal aiRating;
+
     private String leadStage = "NEW";
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to")
     private User assignedCounsellor;
+    private LocalDateTime assignedAt;
 
     private Boolean whatsappConsent = false;
     private Boolean emailConsent = false;
@@ -237,6 +241,12 @@ public class Lead {
 	}
 
 	public void setAssignedCounsellor(User assignedCounsellor) {
+		Long previousId = this.assignedCounsellor == null ? null : this.assignedCounsellor.getId();
+		Long nextId = assignedCounsellor == null ? null : assignedCounsellor.getId();
+		if (!java.util.Objects.equals(previousId, nextId)) {
+			this.assignedAt = nextId == null ? null :
+				LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata"));
+		}
 		this.assignedCounsellor = assignedCounsellor;
 	}
 

@@ -136,8 +136,8 @@ public class EmailTemplateController {
     }
 
     private void validateStep(int step) {
-        if (step < 1 || step > 7) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template step must be between 1 and 7");
+        if (step < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template step must be positive");
         }
     }
 

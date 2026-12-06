@@ -58,7 +58,8 @@ public class LmsQueryExecutor {
                 "createdAt", "sentAt",
                 "followUp.id", "followUp.lead.id",
                 "followUp.lead.name",
-                "followUp.lead.domain", "followUp.lead.programType"
+                "followUp.lead.domain", "followUp.lead.programType",
+                "automaticLead.id", "automaticLead.name", "automaticLead.domain", "automaticLead.programType"
             )
         );
 
@@ -523,16 +524,26 @@ public class LmsQueryExecutor {
 
         List<Predicate> predicates = new ArrayList<>();
 
-        predicates.add(
-            cb.equal(
+        Predicate relationship = cb.equal(
                 path(
                     relatedRoot,
                     relationPath(
                         mainTable, condition.table()),
                     joins),
                 main.get("id")
-            )
         );
+        if (condition.table().equals("gmail_sender")) {
+            if (mainTable.equals("leads")) {
+                relationship = cb.or(relationship, cb.equal(
+                    path(relatedRoot, "automaticLead.id", joins), main.get("id")
+                ));
+            } else if (mainTable.equals("counsellors")) {
+                relationship = cb.or(relationship, cb.equal(
+                    relatedRoot.get("automaticCounsellorId"), main.get("id")
+                ));
+            }
+        }
+        predicates.add(relationship);
 
         predicates.addAll(
             filters(

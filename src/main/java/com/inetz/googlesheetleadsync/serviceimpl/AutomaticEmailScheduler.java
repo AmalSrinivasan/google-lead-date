@@ -1,6 +1,6 @@
 package com.inetz.googlesheetleadsync.serviceimpl;
 
-import com.inetz.googlesheetleadsync.repository.LeadFollowUpRepository;
+import com.inetz.googlesheetleadsync.repository.LeadRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,11 +21,11 @@ public class AutomaticEmailScheduler {
     private static final Logger log = LoggerFactory.getLogger(AutomaticEmailScheduler.class);
     private static final PageRequest BATCH = PageRequest.of(0, 100);
 
-    private final LeadFollowUpRepository followUps;
+    private final LeadRepository leads;
     private final GmailSenderServiceImpl gmail;
 
-    public AutomaticEmailScheduler(LeadFollowUpRepository followUps, GmailSenderServiceImpl gmail) {
-        this.followUps = followUps;
+    public AutomaticEmailScheduler(LeadRepository leads, GmailSenderServiceImpl gmail) {
+        this.leads = leads;
         this.gmail = gmail;
     }
 
@@ -35,12 +35,18 @@ public class AutomaticEmailScheduler {
         long afterId = 0;
         List<Long> ids;
         do {
-            ids = followUps.findAutomaticEmailCandidates(afterId, now, BATCH);
+            ids = leads.findAutomaticEmailCandidates(afterId, BATCH);
             for (Long id : ids) {
                 try {
-                    gmail.sendAutomatic(id);
+                    for (Long templateId : gmail.dueTemplateIds(id, now)) {
+                        try {
+                            gmail.sendAutomatic(id, templateId);
+                        } catch (RuntimeException exception) {
+                            log.error("Could not process template {} for lead {}", templateId, id, exception);
+                        }
+                    }
                 } catch (RuntimeException exception) {
-                    log.error("Could not process automatic Gmail follow-up {}", id, exception);
+                    log.error("Could not schedule automatic Gmail for lead {}", id, exception);
                 }
                 afterId = id;
             }

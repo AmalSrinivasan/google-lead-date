@@ -21,6 +21,13 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
 
 	List<LeadFollowUp> findByLead_IdOrderByCreatedAtDesc(Long leadId);
 
+    @Query("""
+        select f from LeadFollowUp f where f.lead.id = :leadId
+          and f.remarks is not null and trim(f.remarks) <> ''
+        order by f.createdAt desc, f.id desc
+        """)
+    List<LeadFollowUp> findLatestWithRemarks(@Param("leadId") Long leadId, Pageable pageable);
+
 	List<LeadFollowUp> findByAssignedTo_IdOrderByScheduledAtAsc(Long counsellorId);
 
 	List<LeadFollowUp> findByLead_IdAndStatusIgnoreCase(Long leadId, String status);
@@ -35,34 +42,6 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
 
     @Query("select f.lead.id from LeadFollowUp f where f.id = :id")
     Optional<Long> findLeadIdByFollowUpId(@Param("id") Long id);
-
-    @Query("""
-        select f.id from LeadFollowUp f
-        where f.id > :afterId and upper(f.status) = 'PENDING'
-          and upper(f.type) = 'EMAIL'
-          and f.lead.emailConsent = true and f.lead.email is not null
-          and f.lead.automaticEmailSentCount < 7
-          and f.assignedTo.active = true
-          and f.assignedTo.id = f.lead.assignedCounsellor.id
-          and (f.scheduledAt is null or f.scheduledAt <= :now)
-          and not exists (select g.id from GmailSender g where g.followUp = f)
-          and not exists (
-              select earlier.id from LeadFollowUp earlier
-              where earlier.lead = f.lead and earlier.id < f.id
-                and upper(earlier.status) = 'PENDING' and upper(earlier.type) = 'EMAIL'
-                and earlier.assignedTo = f.assignedTo
-                and not exists (select previous.id from GmailSender previous where previous.followUp = earlier)
-          )
-          and not exists (
-              select g.id from GmailSender g
-              where g.automaticLeadId = f.lead.id
-                and g.automaticStep = f.lead.automaticEmailSentCount + 1
-          )
-        order by f.id
-        """)
-    List<Long> findAutomaticEmailCandidates(
-        @Param("afterId") long afterId, @Param("now") LocalDateTime now, Pageable page
-    );
 
 	//today followups
 	List<LeadFollowUp> findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseOrderByScheduledAtAsc(

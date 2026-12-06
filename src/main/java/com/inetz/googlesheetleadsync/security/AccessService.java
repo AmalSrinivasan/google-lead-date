@@ -153,9 +153,12 @@ public class AccessService {
             """
             select count(g)
             from GmailSender g
+            left join g.followUp f
+            left join f.lead followUpLead
+            left join g.automaticLead automaticLead
             where g.id = :id
-              and g.followUp.lead.assignedCounsellor.id =
-                  :counsellorId
+              and (followUpLead.assignedCounsellor.id = :counsellorId
+                or automaticLead.assignedCounsellor.id = :counsellorId)
             """,
             Long.class
         )

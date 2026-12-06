@@ -15,8 +15,8 @@ import java.util.List;
 @Table(
     name = "gmail_sender",
     uniqueConstraints = @UniqueConstraint(
-        name = "uk_gmail_auto_lead_step",
-        columnNames = {"automatic_lead_id", "automatic_step"}
+        name = "uk_gmail_template_recipient",
+        columnNames = {"email_template_id", "automatic_recipient"}
     ),
     indexes = {
         @Index(
@@ -35,16 +35,21 @@ public class GmailSender {
 
     // One record per Email follow-up.
     // Different follow-ups for the same lead are allowed.
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(
         name = "follow_up_id",
-        nullable = false,
         unique = true
     )
     private LeadFollowUp followUp;
 
-    // Null for manual mail and historical sends.
-    private Long automaticLeadId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "automatic_lead_id")
+    private Lead automaticLead;
+
+    private Long automaticCounsellorId;
+    private String automaticRecipient;
+
+    // Retained for existing send history.
     private Integer automaticStep;
 
     @ManyToOne(fetch = FetchType.LAZY)

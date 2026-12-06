@@ -12,24 +12,24 @@ legacy columns. Existing program types are preserved, and older leads without
 a known program type have a null value. Hibernate creates the new fields on a
 fresh database.
 
-## Automatic Gmail follow-ups
+## Automatic Gmail by lead assignment
 
-Start the updated application to create the template table and email tracking
-columns. For databases with existing Gmail history, pause email sending and run
-`backfill-manual-email-counts.sql` after the schema update.
+On an existing database, stop the application and run
+`migrate-assignment-email-automation.sql`. Start the updated application with
+Hibernate schema updates enabled and automation disabled. The migration adds
+the assignment and send-tracking fields and the unique index
+`uk_gmail_template_recipient`. Existing Gmail history is retained.
 
-Use an access token with `PUT /api/email-templates/1` through
-`PUT /api/email-templates/7` to create or replace a step. Use
-`GET /api/email-templates` to list the templates stored by your scope. Admins
-manage the shared sequence. Counsellors manage personal templates that take
-precedence for their assigned leads. An inactive personal step pauses that step
-for that counsellor's leads.
+Use an access token with `PUT /api/email-templates/{step}` to create or replace a
+template. Any positive step number is accepted. Use `GET /api/email-templates`
+to list the templates stored by your scope. Shared admin templates apply to
+every eligible assigned lead. A counsellor's active templates also apply to
+their own assigned leads, independently of the shared templates.
 
 Use `DELETE /api/email-templates/{step}` to remove a step from your scope.
-Success returns `204 No Content`. Deleting a personal template restores the
-shared template for that step if one is active. Deleting a shared template
-pauses the step for leads without an active personal template. Previous sends
-remain in Gmail history. Use PUT to recreate a deleted step.
+Success returns `204 No Content`. Previous sends remain in Gmail history.
+Use PUT to restore a deleted step. Use a different step to create a distinct
+template that can send to the same recipients again.
 
 To save an attachment with a template, use the same PUT URL with Postman
 **Body → form-data**. Add `name`, `subject`, `body`, `active` and any
@@ -52,19 +52,18 @@ field in `POST /api/gmail-sender/send`.
 }
 ```
 
-Create pending `EMAIL` follow-ups using `POST /api/follow-ups`. The earliest
-unattempted EMAIL follow-up by ID supplies the next step for each lead. Its
-`scheduledAt` takes precedence over the template's optional `sendAt`. If both
-are omitted, the delay starts when the first follow-up was created or when the
-previous automatic email was sent. The scheduler saves the chosen time on the
-follow-up. Dates and times for automatic scheduling use Asia/Kolkata.
+Assignment starts the clock. Each template is due at its fixed `sendAt` or at
+assignment time plus a stable delay within its range. For older leads without
+an assignment timestamp, the lead record's creation time is used. The scheduler
+sends due templates independently and stores the scheduled time in Gmail
+history. Automatic sending has no follow-up requirement or seven-email cap.
+Dates and times use Asia/Kolkata.
 
-Set `APP_EMAIL_AUTOMATION_ENABLED=true` in the app environment when the templates
-and eligible follow-ups are ready. Existing eligible pending EMAIL follow-ups
-are included. Leads need email consent and an active assigned counsellor.
-Closed, converted, enrolled and lost leads are skipped. An SMTP failure or
-interrupted send holds that lead's automatic step for review to avoid a duplicate
-submission. Manual email remains available on unused follow-ups.
+Enable `APP_EMAIL_AUTOMATION_ENABLED=true` when ready. Leads need email consent
+and an active assigned counsellor. Closed, converted, enrolled and lost leads
+are skipped. Previous attempts for the same template and email address, including
+legacy history and interrupted attempts, prevent resubmission of that template.
+Other templates remain eligible. Manual sends still use pending follow-ups.
 
 Counsellors are users with role `COUNSELLOR`. Assignment, follow-up performers,
 ownership, dashboards and AI counsellor queries use their user IDs.
