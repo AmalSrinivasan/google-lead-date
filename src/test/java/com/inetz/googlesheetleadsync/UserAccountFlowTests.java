@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,6 +37,47 @@ import com.inetz.googlesheetleadsync.serviceimpl.LeadServiceImpl;
 import com.inetz.googlesheetleadsync.utils.JwtService;
 
 class UserAccountFlowTests {
+
+    @Test
+    void firstAssignmentCreatesOnePendingCallAndReassignmentDoesNotCreateAnother() {
+        var leads = mock(LeadRepository.class);
+        var users = mock(UserRepository.class);
+        var followUps = mock(LeadFollowUpRepository.class);
+        var service = new LeadServiceImpl(leads, users, followUps, mock(AccessService.class));
+        var first = User.builder().id(3L).active(true).role(Role.COUNSELLOR).build();
+        var second = User.builder().id(4L).active(true).role(Role.COUNSELLOR).build();
+        var persisted = ArgumentCaptor.forClass(Lead.class);
+        when(leads.saveAndFlush(any())).thenAnswer(call -> {
+            Lead saved = call.getArgument(0);
+            saved.setId(25L);
+            return saved;
+        });
+        when(users.findByIdAndRole(3L, Role.COUNSELLOR)).thenReturn(Optional.of(first));
+        when(users.findByIdAndRole(4L, Role.COUNSELLOR)).thenReturn(Optional.of(second));
+
+        var request = new LeadModel();
+        request.setPhone("9999999991");
+        service.createLead(request);
+        verify(leads).saveAndFlush(persisted.capture());
+        Lead lead = persisted.getValue();
+        verify(followUps, never()).save(any());
+        when(leads.lockById(25L)).thenReturn(Optional.of(lead));
+
+        service.reassignLead(25L, 3L);
+        var created = ArgumentCaptor.forClass(LeadFollowUp.class);
+        verify(followUps).save(created.capture());
+        var followUp = created.getValue();
+        assertEquals(25L, followUp.getLead().getId());
+        assertEquals(3L, followUp.getAssignedTo().getId());
+        assertEquals("CALL", followUp.getType());
+        assertEquals("PENDING", followUp.getStatus());
+        assertEquals(lead.getAssignedAt(), followUp.getScheduledAt());
+
+        when(followUps.findByLead_IdAndStatusIgnoreCase(25L, "PENDING")).thenReturn(List.of(followUp));
+        service.reassignLead(25L, 4L);
+        verify(followUps, times(1)).save(any());
+        assertEquals(4L, followUp.getAssignedTo().getId());
+    }
 
     @Test
     void counsellorCanUpdateOnlyTheirOwnFollowUpsOnAssignedLeads() {
@@ -82,7 +124,8 @@ class UserAccountFlowTests {
     void newLeadsPreferMatchesAndFallBackToTheNormalRotation() {
         var leads = mock(LeadRepository.class);
         var users = mock(UserRepository.class);
-        var service = new LeadServiceImpl(leads, users, mock(LeadFollowUpRepository.class), mock(AccessService.class));
+        var followUps = mock(LeadFollowUpRepository.class);
+        var service = new LeadServiceImpl(leads, users, followUps, mock(AccessService.class));
         var general = User.builder().id(1L).role(Role.COUNSELLOR).build();
         var intern = User.builder().id(2L).role(Role.COUNSELLOR).programType("Internship").build();
         var anotherIntern = User.builder().id(3L).role(Role.COUNSELLOR).programType("Internship").build();
@@ -100,6 +143,7 @@ class UserAccountFlowTests {
 
         request.setProgramType("Certification");
         assertEquals(1L, service.createLead(request).getAssignedTo());
+        verify(followUps, times(3)).save(any());
     }
 
     @Test

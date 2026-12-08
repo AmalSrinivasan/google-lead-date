@@ -341,10 +341,7 @@ public class LeadServiceImpl implements LeadService {
             return "ALREADY_EXISTS";
         }
 
-        Lead lead = toEntity(model);
-        autoAssign(lead);
-
-        leadRepository.saveAndFlush(lead);
+        saveNewLead(model);
 
         return "SAVED";
     }
@@ -378,10 +375,17 @@ public class LeadServiceImpl implements LeadService {
             );
         }
 
+        return toModel(saveNewLead(model));
+    }
+
+    private Lead saveNewLead(LeadModel model) {
         Lead lead = toEntity(model);
         autoAssign(lead);
-
-        return toModel(leadRepository.saveAndFlush(lead));
+        Lead saved = leadRepository.saveAndFlush(lead);
+        if (saved.getAssignedCounsellor() != null) {
+            createFirstFollowUp(saved);
+        }
+        return saved;
     }
 
     // =========================================
@@ -541,6 +545,7 @@ public class LeadServiceImpl implements LeadService {
     }
 
     private void moveLeadAndPendingFollowUps(Lead lead, User target) {
+        boolean wasUnassigned = lead.getAssignedCounsellor() == null;
         lead.setAssignedCounsellor(target);
         List<LeadFollowUp> pending = followUpRepository
             .findByLead_IdAndStatusIgnoreCase(
@@ -553,6 +558,20 @@ public class LeadServiceImpl implements LeadService {
         }
 
         followUpRepository.saveAll(pending);
+        if (wasUnassigned && followUpRepository.countByLead_Id(lead.getId()) == 0) {
+            createFirstFollowUp(lead);
+        }
+    }
+
+    private void createFirstFollowUp(Lead lead) {
+        LeadFollowUp followUp = new LeadFollowUp();
+        followUp.setLead(lead);
+        followUp.setAssignedTo(lead.getAssignedCounsellor());
+        followUp.setLeadStageAtTime(lead.getLeadStage());
+        followUp.setType("CALL");
+        followUp.setStatus("PENDING");
+        followUp.setScheduledAt(lead.getAssignedAt());
+        followUpRepository.save(followUp);
     }
 
     // =========================================
