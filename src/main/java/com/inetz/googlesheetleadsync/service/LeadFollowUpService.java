@@ -33,4 +33,5 @@ public interface LeadFollowUpService {
     Page<LeadFollowUpModel> getByLead(Long leadId, Pageable pageable);
     Page<LeadFollowUpModel> getByCounsellor(Long counsellorId, Pageable pageable);
     Page<LeadFollowUpModel> getTodayScheduledFollowUps(Pageable pageable);
+    Page<LeadFollowUpModel> getFilteredFollowUps(String filter, Pageable pageable);
 }

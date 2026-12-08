@@ -43,6 +43,16 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
     @Query("select f.lead.id from LeadFollowUp f where f.id = :id")
     Optional<Long> findLeadIdByFollowUpId(@Param("id") Long id);
 
+    @Query("""
+        select f from LeadFollowUp f
+        where upper(f.status) = :status
+          and (:ownerId is null or f.assignedTo.id = :ownerId)
+          and (:before is null or f.scheduledAt < :before)
+          and (:fromDate is null or f.scheduledAt >= :fromDate)
+        """)
+    Page<LeadFollowUp> findForTab(@Param("status") String status, @Param("ownerId") Long ownerId,
+        @Param("before") LocalDateTime before, @Param("fromDate") LocalDateTime fromDate, Pageable pageable);
+
 	//today followups
 	List<LeadFollowUp> findByScheduledAtGreaterThanEqualAndScheduledAtLessThanAndStatusIgnoreCaseOrderByScheduledAtAsc(
 			LocalDateTime start, LocalDateTime end, String status);

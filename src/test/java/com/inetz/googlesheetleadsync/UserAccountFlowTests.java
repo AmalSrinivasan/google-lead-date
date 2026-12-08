@@ -61,7 +61,11 @@ class UserAccountFlowTests {
         var service = new LeadFollowUpServiceImpl(followUps, leads, mock(UserRepository.class), access);
         var request = new LeadFollowUpModel();
         request.setRemarks("Called today");
-        assertEquals("Called today", service.update(18L, request).getRemarks());
+        request.setLeadStageAtTime("INTERESTED");
+        var result = service.update(18L, request);
+        assertEquals("Called today", result.getRemarks());
+        assertEquals("INTERESTED", result.getLeadStageAtTime());
+        assertEquals("NEW", lead.getLeadStage());
 
         followUp.setAssignedTo(other);
         assertEquals(HttpStatus.FORBIDDEN,

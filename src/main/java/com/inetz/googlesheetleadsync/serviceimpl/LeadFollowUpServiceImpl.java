@@ -338,7 +338,10 @@ public class LeadFollowUpServiceImpl
             f.setOutcome(m.getOutcome());
         }
 
-        // Keep lead-stage snapshot unchanged.
+        if (m.getLeadStageAtTime() != null) {
+            f.setLeadStageAtTime(m.getLeadStageAtTime());
+        }
+
         // Keep assignedTo unchanged.
 
         return toModel(
@@ -390,6 +393,21 @@ public class LeadFollowUpServiceImpl
     @Transactional(readOnly = true)
     public Page<LeadFollowUpModel> getAll(Pageable pageable) {
         return repository.findAll(pageable).map(this::toModel);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadFollowUpModel> getFilteredFollowUps(String filter, Pageable pageable) {
+        User actor = accessService.currentUser();
+        Long ownerId = actor.getRole() == Role.COUNSELLOR ? actor.getId() : null;
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        Page<LeadFollowUp> matches = switch (filter) {
+            case "overdue" -> repository.findForTab("PENDING", ownerId, today.atStartOfDay(), null, pageable);
+            case "upcoming" -> repository.findForTab("PENDING", ownerId, null, today.plusDays(1).atStartOfDay(), pageable);
+            case "completed" -> repository.findForTab("COMPLETED", ownerId, null, null, pageable);
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown follow-up filter");
+        };
+        return matches.map(this::toModel);
     }
 
     @Override

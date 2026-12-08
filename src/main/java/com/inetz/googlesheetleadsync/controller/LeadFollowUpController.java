@@ -19,6 +19,10 @@ import com.inetz.googlesheetleadsync.service.LeadFollowUpService;
 @RequestMapping("/api/follow-ups")
 public class LeadFollowUpController {
 
+    private static final String CAN_VIEW_FOLLOW_UPS =
+        "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+        "(hasRole('COUNSELLOR') and hasAuthority('FOLLOWUP_VIEW'))";
+
     private final LeadFollowUpService service;
 
     public LeadFollowUpController(
@@ -76,6 +80,27 @@ public class LeadFollowUpController {
                 service.getTodayScheduledFollowUps(pageable)
             )
         );
+    }
+
+    @GetMapping("/overdue")
+    @PreAuthorize(CAN_VIEW_FOLLOW_UPS)
+    public ApiResponse<Page<LeadFollowUpModel>> overdue(
+            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ApiResponse.success("Overdue follow-ups fetched successfully", service.getFilteredFollowUps("overdue", pageable));
+    }
+
+    @GetMapping("/upcoming")
+    @PreAuthorize(CAN_VIEW_FOLLOW_UPS)
+    public ApiResponse<Page<LeadFollowUpModel>> upcoming(
+            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ApiResponse.success("Upcoming follow-ups fetched successfully", service.getFilteredFollowUps("upcoming", pageable));
+    }
+
+    @GetMapping("/completed")
+    @PreAuthorize(CAN_VIEW_FOLLOW_UPS)
+    public ApiResponse<Page<LeadFollowUpModel>> completed(
+            @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ApiResponse.success("Completed follow-ups fetched successfully", service.getFilteredFollowUps("completed", pageable));
     }
 
     // FOLLOW-UPS BY LEAD
