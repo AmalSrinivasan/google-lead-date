@@ -2,6 +2,7 @@ package com.inetz.googlesheetleadsync;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,11 +25,13 @@ import org.springframework.web.server.ResponseStatusException;
 import com.inetz.googlesheetleadsync.entity.Lead;
 import com.inetz.googlesheetleadsync.entity.LeadFollowUp;
 import com.inetz.googlesheetleadsync.entity.Role;
+import com.inetz.googlesheetleadsync.entity.RefreshSession;
 import com.inetz.googlesheetleadsync.entity.User;
 import com.inetz.googlesheetleadsync.model.LeadFollowUpModel;
 import com.inetz.googlesheetleadsync.model.LeadModel;
 import com.inetz.googlesheetleadsync.repository.LeadFollowUpRepository;
 import com.inetz.googlesheetleadsync.repository.LeadRepository;
+import com.inetz.googlesheetleadsync.repository.RefreshSessionRepository;
 import com.inetz.googlesheetleadsync.repository.UserRepository;
 import com.inetz.googlesheetleadsync.security.AccessService;
 import com.inetz.googlesheetleadsync.serviceimpl.AuthServiceImpl;
@@ -223,12 +226,37 @@ class UserAccountFlowTests {
         when(users.findByEmailIgnoreCase("c@example.com")).thenReturn(Optional.of(user));
         when(encoder.matches("password", "hash")).thenReturn(true);
         when(jwt.generateAccessToken(user)).thenReturn("access");
-        when(jwt.generateRefreshToken(user)).thenReturn("refresh");
-
-        var tokens = new AuthServiceImpl(users, encoder, jwt, 60000)
+        var sessions = mock(RefreshSessionRepository.class);
+        var tokens = new AuthServiceImpl(users, encoder, jwt, sessions, 60000, 60000)
             .login("c@example.com", "password");
 
         assertEquals("access", tokens.accessToken());
+    }
+
+    @Test
+    void refreshRotatesTheSessionAndLogoutRevokesIt() {
+        var users = mock(UserRepository.class);
+        var jwt = mock(JwtService.class);
+        var sessions = mock(RefreshSessionRepository.class);
+        var user = User.builder().id(42L).active(true).role(Role.COUNSELLOR).build();
+        when(users.findById(42L)).thenReturn(Optional.of(user));
+        var initial = new RefreshSession("stored", 42L, 0, java.time.Instant.now().plusSeconds(60));
+        var rotated = new RefreshSession("rotated", 42L, 0, java.time.Instant.now().plusSeconds(60));
+        when(sessions.lockByTokenHash(any()))
+            .thenReturn(Optional.of(initial), Optional.empty(), Optional.of(rotated));
+        var service = new AuthServiceImpl(users, mock(PasswordEncoder.class), jwt, sessions, 60000, 60000);
+        String oldToken = "a".repeat(43);
+
+        var tokens = service.refresh(oldToken);
+        verify(sessions).delete(initial);
+        verify(sessions).save(any(RefreshSession.class));
+        assertNotEquals(oldToken, tokens.refreshToken());
+        assertEquals(HttpStatus.UNAUTHORIZED,
+            assertThrows(ResponseStatusException.class, () -> service.refresh(oldToken)).getStatusCode());
+
+        service.logout(tokens.refreshToken());
+        verify(sessions).delete(rotated);
+        assertEquals(0, user.getTokenVersion());
     }
 
     @Test

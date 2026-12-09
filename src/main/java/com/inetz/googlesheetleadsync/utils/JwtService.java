@@ -2,6 +2,7 @@
 package com.inetz.googlesheetleadsync.utils;
 
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -19,12 +20,10 @@ public class JwtService {
 
     private final SecretKey key;
     private final long accessExpiry;
-    private final long refreshExpiry;
 
     public JwtService(
             @Value("${jwt.secret}") String secret,
-            @Value("${jwt.expiration}") long accessExpiry,
-            @Value("${jwt.refresh-expiration}") long refreshExpiry) {
+            @Value("${jwt.expiration}") long accessExpiry) {
 
         byte[] bytes = Decoders.BASE64.decode(secret);
 
@@ -36,7 +35,6 @@ public class JwtService {
 
         this.key = Keys.hmacShaKeyFor(bytes);
         this.accessExpiry = accessExpiry;
-        this.refreshExpiry = refreshExpiry;
     }
 
     private String create(
@@ -46,6 +44,7 @@ public class JwtService {
 
         return Jwts.builder()
             .issuer("inetz-lms")
+            .id(UUID.randomUUID().toString())
             .subject(user.getEmail())
             .claim("type", type)
             .claim("tv", user.getTokenVersion())
@@ -57,10 +56,6 @@ public class JwtService {
 
     public String generateAccessToken(User user) {
         return create(user, "access", accessExpiry);
-    }
-
-    public String generateRefreshToken(User user) {
-        return create(user, "refresh", refreshExpiry);
     }
 
     public Claims parse(String token) {

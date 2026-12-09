@@ -110,7 +110,8 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login",
-                    "/api/auth/refresh"
+                    "/api/auth/refresh",
+                    "/api/auth/logout"
                 ).permitAll()
 
                 // 4. Google Sheets webhook
@@ -321,7 +322,7 @@ public class SecurityConfig {
             )
         );
 
-        config.setAllowCredentials(false);
+        config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();

@@ -13,4 +13,6 @@ public interface AuthService {
     Tokens login(String email, String password);
 
     Tokens refresh(String refreshToken);
+
+    void logout(String refreshToken);
 }
