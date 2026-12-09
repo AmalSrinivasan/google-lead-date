@@ -211,7 +211,8 @@ public class SecurityConfig {
                 //16 dashboard 
                 .requestMatchers(
                 	    HttpMethod.GET,
-                	    "/api/dashboard/overview"
+                        "/api/dashboard/overview",
+                        "/api/dashboard/lead-breakdown"
                 	).hasAnyRole(
                 			"SUPER_ADMIN",
                 			"ADMIN"

@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +33,68 @@ public class DashboardServiceImpl implements DashboardService {
 
     public DashboardServiceImpl(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Override
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public Map<String, LeadCounts> getLeadBreakdown() {
+        LocalDate today = LocalDate.now(ZoneId.of(timezone));
+        LocalDate yearStart = today.withDayOfYear(1);
+        LeadCounts todayCounts = emptyLeadCounts();
+        LeadCounts monthCounts = emptyLeadCounts();
+        LeadCounts yearCounts = emptyLeadCounts();
+
+        jdbc.query("""
+            SELECT LOWER(TRIM(program_type)) AS program_type,
+                   LOWER(TRIM(lead_source)) AS lead_source,
+                   SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END) AS today_count,
+                   SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END) AS month_count,
+                   COUNT(*) AS year_count
+            FROM leads
+            WHERE created_at >= ? AND created_at < ?
+            GROUP BY LOWER(TRIM(program_type)), LOWER(TRIM(lead_source))
+            """,
+            row -> {
+                String program = programCategory(row.getString("program_type"));
+                String source = sourceCategory(row.getString("lead_source"));
+                addLeadCounts(todayCounts, program, source, row.getLong("today_count"));
+                addLeadCounts(monthCounts, program, source, row.getLong("month_count"));
+                addLeadCounts(yearCounts, program, source, row.getLong("year_count"));
+            },
+            today.atStartOfDay(), today.plusDays(1).atStartOfDay(),
+            today.withDayOfMonth(1).atStartOfDay(), today.withDayOfMonth(1).plusMonths(1).atStartOfDay(),
+            yearStart.atStartOfDay(), yearStart.plusYears(1).atStartOfDay());
+
+        return Map.of("today", todayCounts, "thisMonth", monthCounts, "thisYear", yearCounts);
+    }
+
+    private LeadCounts emptyLeadCounts() {
+        Map<String, Long> programs = new LinkedHashMap<>();
+        List.of("course", "internship", "certificate", "project").forEach(key -> programs.put(key, 0L));
+        Map<String, Long> sources = new LinkedHashMap<>();
+        List.of("meta", "whatsapp", "website", "call", "mail").forEach(key -> sources.put(key, 0L));
+        return new LeadCounts(programs, sources);
+    }
+
+    private String programCategory(String program) {
+        if ("certification".equals(program)) return "certificate";
+        if ("intern".equals(program)) return "internship";
+        return program;
+    }
+
+    private String sourceCategory(String source) {
+        if (source == null) return null;
+        return switch (source) {
+            case "facebook", "instagram" -> "meta";
+            case "internshipsite" -> "website";
+            case "email", "gmail" -> "mail";
+            default -> source;
+        };
+    }
+
+    private void addLeadCounts(LeadCounts counts, String program, String source, long count) {
+        counts.byProgramType().computeIfPresent(program, (key, total) -> total + count);
+        counts.bySource().computeIfPresent(source, (key, total) -> total + count);
     }
 
     // COMMON COUNT METHOD

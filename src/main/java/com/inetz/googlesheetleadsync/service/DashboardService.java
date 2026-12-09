@@ -5,4 +5,8 @@ import java.util.Map;
 public interface DashboardService {
 
     Map<String, Object> getOverview();
+
+    Map<String, LeadCounts> getLeadBreakdown();
+
+    record LeadCounts(Map<String, Long> byProgramType, Map<String, Long> bySource) {}
 }

@@ -24,6 +24,12 @@ public class DashboardController {
         this.dashboardService = dashboardService;
     }
 
+    @GetMapping("/lead-breakdown")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ApiResponse<Map<String, DashboardService.LeadCounts>> getLeadBreakdown() {
+        return ApiResponse.success("Lead breakdown fetched successfully", dashboardService.getLeadBreakdown());
+    }
+
     // =========================================
     // OVERALL DASHBOARD OVERVIEW
     // SUPER_ADMIN / ADMIN
