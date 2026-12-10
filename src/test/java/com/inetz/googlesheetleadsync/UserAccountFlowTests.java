@@ -46,7 +46,9 @@ class UserAccountFlowTests {
         var leads = mock(LeadRepository.class);
         var users = mock(UserRepository.class);
         var followUps = mock(LeadFollowUpRepository.class);
-        var service = new LeadServiceImpl(leads, users, followUps, mock(AccessService.class));
+        var access = mock(AccessService.class);
+        when(access.currentUser()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        var service = new LeadServiceImpl(leads, users, followUps, access);
         var first = User.builder().id(3L).active(true).role(Role.COUNSELLOR).build();
         var second = User.builder().id(4L).active(true).role(Role.COUNSELLOR).build();
         var persisted = ArgumentCaptor.forClass(Lead.class);
@@ -80,6 +82,40 @@ class UserAccountFlowTests {
         service.reassignLead(25L, 4L);
         verify(followUps, times(1)).save(any());
         assertEquals(4L, followUp.getAssignedTo().getId());
+    }
+
+    @Test
+    void counsellorBulkTransferValidatesTheWholeSelectionBeforeChangingOwners() {
+        var leads = mock(LeadRepository.class);
+        var users = mock(UserRepository.class);
+        var followUps = mock(LeadFollowUpRepository.class);
+        var access = mock(AccessService.class);
+        var owner = User.builder().id(3L).role(Role.COUNSELLOR).build();
+        var destination = User.builder().id(4L).role(Role.COUNSELLOR).build();
+        when(access.currentUser()).thenReturn(owner);
+        when(users.findByIdAndRole(4L, Role.COUNSELLOR)).thenReturn(Optional.of(destination));
+        var first = new Lead();
+        first.setId(25L);
+        first.setAssignedCounsellor(owner);
+        var second = new Lead();
+        second.setId(26L);
+        second.setAssignedCounsellor(destination);
+        when(leads.lockById(25L)).thenReturn(Optional.of(first));
+        when(leads.lockById(26L)).thenReturn(Optional.of(second));
+        when(leads.saveAllAndFlush(any())).thenReturn(List.of(first, second));
+        var pending = new LeadFollowUp();
+        pending.setAssignedTo(owner);
+        when(followUps.findByLead_IdAndStatusIgnoreCase(25L, "PENDING")).thenReturn(List.of(pending));
+        var service = new LeadServiceImpl(leads, users, followUps, access);
+
+        assertThrows(AccessDeniedException.class, () -> service.transferSelectedLeads(List.of(25L, 26L), 4L));
+        assertEquals(3L, first.getAssignedCounsellor().getId());
+        verify(leads, never()).saveAllAndFlush(any());
+
+        second.setAssignedCounsellor(owner);
+        var result = service.transferSelectedLeads(List.of(26L, 25L), 4L);
+        assertEquals(List.of(4L, 4L), result.stream().map(LeadModel::getAssignedTo).toList());
+        assertEquals(4L, pending.getAssignedTo().getId());
     }
 
     @Test

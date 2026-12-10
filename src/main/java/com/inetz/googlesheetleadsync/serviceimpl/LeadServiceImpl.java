@@ -519,8 +519,54 @@ public class LeadServiceImpl implements LeadService {
             Long id,
             Long counsellorId) {
 
-        Lead lead = lockLead(id);
+        User actor = accessService.currentUser();
+        Lead lead = lockTransferLead(id, actor);
+        User target = transferDestination(counsellorId, actor);
 
+        moveLeadAndPendingFollowUps(lead, target);
+        return toModel(leadRepository.saveAndFlush(lead));
+    }
+
+    @Override
+    @Transactional
+    public List<LeadModel> transferSelectedLeads(List<Long> leadIds, Long counsellorId) {
+        if (leadIds == null || leadIds.isEmpty() || leadIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one valid lead ID");
+        }
+        User actor = accessService.currentUser();
+        List<Lead> selected = leadIds.stream().distinct().sorted()
+            .map(id -> lockTransferLead(id, actor))
+            .toList();
+        User target = transferDestination(counsellorId, actor);
+        selected.forEach(lead -> moveLeadAndPendingFollowUps(lead, target));
+        return leadRepository.saveAllAndFlush(selected).stream().map(this::toModel).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TransferDestination> getTransferDestinations() {
+        User actor = accessService.currentUser();
+        return counsellorRepository.findByRole(Role.COUNSELLOR).stream()
+            .filter(user -> user.isActive() && !user.getId().equals(actor.getId()))
+            .sorted(java.util.Comparator.comparing(User::getName).thenComparing(User::getId))
+            .map(user -> new TransferDestination(user.getId(), user.getName()))
+            .toList();
+    }
+
+    private Lead lockTransferLead(Long id, User actor) {
+        if (actor.getRole() != Role.COUNSELLOR) {
+            return lockLead(id);
+        }
+        return leadRepository.lockById(id)
+            .filter(lead -> lead.getAssignedCounsellor() != null
+                && actor.getId().equals(lead.getAssignedCounsellor().getId()))
+            .orElseThrow(() -> new AccessDeniedException("You can transfer only leads assigned to you"));
+    }
+
+    private User transferDestination(Long counsellorId, User actor) {
+        if (counsellorId == null || counsellorId <= 0 || counsellorId.equals(actor.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select another counsellor");
+        }
         User target = counsellorRepository.findByIdAndRole(counsellorId, Role.COUNSELLOR)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
@@ -534,8 +580,7 @@ public class LeadServiceImpl implements LeadService {
             );
         }
 
-        moveLeadAndPendingFollowUps(lead, target);
-        return toModel(leadRepository.saveAndFlush(lead));
+        return target;
     }
 
     private Lead lockLead(Long id) {

@@ -22,6 +22,10 @@ public interface LeadService {
     void deleteLead(Long id);
 
     LeadModel reassignLead(Long id, Long counsellorId);
+    List<LeadModel> transferSelectedLeads(List<Long> leadIds, Long counsellorId);
+    List<TransferDestination> getTransferDestinations();
+
+    record TransferDestination(Long id, String name) {}
 
     List<LeadModel> getLeadsByCounsellor(Long counsellorId);
     List<LeadModel> getUnassignedLeads();

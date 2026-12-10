@@ -80,6 +80,7 @@ public class User {
         Set<Permission> effective = new HashSet<>(permissions);
         if (role == Role.COUNSELLOR) {
             effective.add(Permission.EMAIL_SEND);
+            effective.add(Permission.LEAD_TRANSFER);
         }
         return effective;
     }

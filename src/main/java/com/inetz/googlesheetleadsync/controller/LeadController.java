@@ -32,6 +32,9 @@ import com.inetz.googlesheetleadsync.service.LeadService;
 @RequestMapping("/api/leads")
 public class LeadController {
 
+    private static final String CAN_TRANSFER_LEADS = "hasAnyRole('SUPER_ADMIN','ADMIN') or " +
+        "(hasRole('COUNSELLOR') and hasAuthority('LEAD_TRANSFER'))";
+
     private final LeadService service;
 
     @Value("${leads.webhook.secret}")
@@ -209,7 +212,7 @@ public ResponseEntity<ApiResponse<LeadModel>> update(
     // =========================================
 
     @PutMapping("/{id}/reassign/{counsellorId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize(CAN_TRANSFER_LEADS)
     public ResponseEntity<ApiResponse<LeadModel>> reassign(
             @PathVariable Long id,
             @PathVariable Long counsellorId) {
@@ -221,6 +224,21 @@ public ResponseEntity<ApiResponse<LeadModel>> update(
             )
         );
     }
+
+    @PutMapping("/transfer")
+    @PreAuthorize(CAN_TRANSFER_LEADS)
+    public ApiResponse<List<LeadModel>> transferSelected(@RequestBody SelectedTransfer request) {
+        return ApiResponse.success("Leads transferred successfully",
+            service.transferSelectedLeads(request.leadIds(), request.counsellorId()));
+    }
+
+    @GetMapping("/transfer-destinations")
+    @PreAuthorize(CAN_TRANSFER_LEADS)
+    public ApiResponse<List<LeadService.TransferDestination>> transferDestinations() {
+        return ApiResponse.success("Transfer destinations fetched successfully", service.getTransferDestinations());
+    }
+
+    public record SelectedTransfer(List<Long> leadIds, Long counsellorId) {}
 
     // =========================================
     // 9. DELETE LEAD
