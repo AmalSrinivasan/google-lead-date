@@ -381,6 +381,52 @@ public class LeadServiceImpl implements LeadService {
     private Lead saveNewLead(LeadModel model) {
         Lead lead = toEntity(model);
         autoAssign(lead);
+        return saveLeadWithFirstFollowUp(lead);
+    }
+
+    @Override
+    @Transactional
+    public ExcelImportResult importExcelLeads(List<ExcelLeadRow> rows, Long counsellorId) {
+        User actor = accessService.currentUser();
+        User target = actor.getRole() == Role.COUNSELLOR ? actor : transferDestination(counsellorId, actor);
+        List<ExcelRowError> errors = new ArrayList<>();
+        int imported = 0;
+        for (ExcelLeadRow row : rows) {
+            LeadModel model = row.lead();
+            try {
+                validateExcelLead(model);
+            } catch (ResponseStatusException ex) {
+                errors.add(new ExcelRowError(row.rowNumber(), ex.getReason()));
+                continue;
+            }
+
+            Lead lead = toEntity(model);
+            lead.setAssignedCounsellor(target);
+            saveLeadWithFirstFollowUp(lead);
+            imported++;
+        }
+        return new ExcelImportResult(target.getId(), imported, errors.size(), errors);
+    }
+
+    private void validateExcelLead(LeadModel model) {
+        if (model.getName() == null || model.getName().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
+        }
+        if (model.getLeadId() == null || model.getLeadId().isBlank()) {
+            model.setLeadId(UUID.randomUUID().toString());
+        }
+        if (java.util.stream.Stream.of(model.getName(), model.getEmail(), model.getDomain(),
+                model.getProgramType(), model.getLeadSource(), model.getLeadId())
+                .anyMatch(value -> value != null && value.length() > 255)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lead fields must be 255 characters or less");
+        }
+        model.setPhone(normalizePhone(model.getPhone()));
+        if (leadRepository.existsByLeadId(model.getLeadId()) || leadRepository.existsByPhone(model.getPhone())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Lead ID or phone already exists");
+        }
+    }
+
+    private Lead saveLeadWithFirstFollowUp(Lead lead) {
         Lead saved = leadRepository.saveAndFlush(lead);
         if (saved.getAssignedCounsellor() != null) {
             createFirstFollowUp(saved);

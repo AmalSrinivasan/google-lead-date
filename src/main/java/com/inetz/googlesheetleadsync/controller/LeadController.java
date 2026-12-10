@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -20,13 +21,16 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.inetz.googlesheetleadsync.model.ApiResponse;
 import com.inetz.googlesheetleadsync.model.LeadModel;
 import com.inetz.googlesheetleadsync.service.LeadService;
+import com.inetz.googlesheetleadsync.utils.LeadExcelReader;
 
 @RestController
 @RequestMapping("/api/leads")
@@ -103,6 +107,15 @@ public class LeadController {
                 "Lead created successfully",
                 saved
             ));
+    }
+
+    @PostMapping(path = "/import-excel", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','COUNSELLOR')")
+    public ApiResponse<LeadService.ExcelImportResult> importExcel(
+            @RequestParam MultipartFile file,
+            @RequestParam(required = false) Long counsellorId) {
+        return ApiResponse.success("Excel lead import completed",
+            service.importExcelLeads(LeadExcelReader.read(file), counsellorId));
     }
 
     // =========================================

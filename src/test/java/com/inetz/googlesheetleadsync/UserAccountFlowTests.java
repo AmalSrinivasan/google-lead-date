@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.mock.web.MockMultipartFile;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -38,8 +40,56 @@ import com.inetz.googlesheetleadsync.serviceimpl.AuthServiceImpl;
 import com.inetz.googlesheetleadsync.serviceimpl.LeadFollowUpServiceImpl;
 import com.inetz.googlesheetleadsync.serviceimpl.LeadServiceImpl;
 import com.inetz.googlesheetleadsync.utils.JwtService;
+import com.inetz.googlesheetleadsync.utils.LeadExcelReader;
 
 class UserAccountFlowTests {
+
+    @Test
+    void excelUploadUsesTheUploaderOrTheAdminSelectedCounsellor() throws Exception {
+        byte[] spreadsheet;
+        try (var workbook = new XSSFWorkbook(); var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet();
+            var headers = sheet.createRow(0);
+            headers.createCell(0).setCellValue("Name");
+            headers.createCell(1).setCellValue("Phone");
+            headers.createCell(2).setCellValue("Program Type");
+            var row = sheet.createRow(1);
+            row.createCell(0).setCellValue("Test lead");
+            row.createCell(1).setCellValue(9876543210d);
+            row.createCell(2).setCellValue("Internship");
+            var incomplete = sheet.createRow(2);
+            incomplete.createCell(1).setCellValue(9876543211d);
+            workbook.write(output);
+            spreadsheet = output.toByteArray();
+        }
+        var file = new MockMultipartFile("file", "leads.xlsx", "application/octet-stream", spreadsheet);
+        var leads = mock(LeadRepository.class);
+        var users = mock(UserRepository.class);
+        var followUps = mock(LeadFollowUpRepository.class);
+        var access = mock(AccessService.class);
+        var counsellor = User.builder().id(3L).role(Role.COUNSELLOR).build();
+        var selected = User.builder().id(4L).role(Role.COUNSELLOR).build();
+        when(access.currentUser()).thenReturn(counsellor, User.builder().id(1L).role(Role.ADMIN).build());
+        when(users.findByIdAndRole(4L, Role.COUNSELLOR)).thenReturn(Optional.of(selected));
+        when(leads.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        var service = new LeadServiceImpl(leads, users, followUps, access);
+
+        var selfImport = service.importExcelLeads(LeadExcelReader.read(file), 4L);
+        var adminImport = service.importExcelLeads(LeadExcelReader.read(file), 4L);
+        assertEquals(3L, selfImport.assignedTo());
+        assertEquals(4L, adminImport.assignedTo());
+        assertEquals(1, selfImport.imported());
+        assertEquals(1, selfImport.skipped());
+        assertEquals(3, selfImport.errors().get(0).rowNumber());
+        var imported = ArgumentCaptor.forClass(Lead.class);
+        verify(leads, times(2)).saveAndFlush(imported.capture());
+        assertEquals(List.of(3L, 4L), imported.getAllValues().stream()
+            .map(lead -> lead.getAssignedCounsellor().getId()).toList());
+        assertEquals("9876543210", imported.getValue().getPhone());
+        assertEquals("Internship", imported.getValue().getProgramType());
+        verify(followUps, times(2)).save(any());
+        verify(users, never()).lockEligibleCounsellors();
+    }
 
     @Test
     void firstAssignmentCreatesOnePendingCallAndReassignmentDoesNotCreateAnother() {

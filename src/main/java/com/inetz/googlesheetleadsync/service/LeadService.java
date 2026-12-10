@@ -15,6 +15,11 @@ public interface LeadService {
     String saveFromGoogleSheet(LeadModel model);
 
     LeadModel createLead(LeadModel model);
+    ExcelImportResult importExcelLeads(List<ExcelLeadRow> rows, Long counsellorId);
+
+    record ExcelLeadRow(int rowNumber, LeadModel lead) {}
+    record ExcelRowError(int rowNumber, String reason) {}
+    record ExcelImportResult(Long assignedTo, int imported, int skipped, List<ExcelRowError> errors) {}
     List<LeadModel> getAllLeads();
     LeadModel getLeadById(Long id);
     Page<LeadModel> getHighPriorityLeads(Pageable pageable);
