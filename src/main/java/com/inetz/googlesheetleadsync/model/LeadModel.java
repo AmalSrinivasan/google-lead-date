@@ -27,6 +27,7 @@ public class LeadModel {
     private String learningMode;
     private String domain;
     private String programType;
+    private String duration;
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private java.math.BigDecimal aiRating;
 

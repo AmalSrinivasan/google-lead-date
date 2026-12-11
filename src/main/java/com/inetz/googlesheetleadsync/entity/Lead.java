@@ -43,6 +43,7 @@ public class Lead {
     private String learningMode;
     private String domain;
     private String programType;
+    private String duration;
 
     @Column(precision = 3, scale = 1)
     private java.math.BigDecimal aiRating;

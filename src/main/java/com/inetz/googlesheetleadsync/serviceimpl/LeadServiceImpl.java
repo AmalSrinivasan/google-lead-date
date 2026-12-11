@@ -193,6 +193,7 @@ public class LeadServiceImpl implements LeadService {
 
         lead.setDomain(model.getDomain());
         lead.setProgramType(model.getProgramType());
+        lead.setDuration(model.getDuration());
 
         lead.setLeadStage(
             model.getLeadStage() != null
@@ -244,6 +245,7 @@ public class LeadServiceImpl implements LeadService {
         model.setLearningMode(lead.getLearningMode());
         model.setDomain(lead.getDomain());
         model.setProgramType(lead.getProgramType());
+        model.setDuration(lead.getDuration());
         model.setAiRating(lead.getAiRating());
         model.setLeadStage(lead.getLeadStage());
 
@@ -416,7 +418,7 @@ public class LeadServiceImpl implements LeadService {
             model.setLeadId(UUID.randomUUID().toString());
         }
         if (java.util.stream.Stream.of(model.getName(), model.getEmail(), model.getDomain(),
-                model.getProgramType(), model.getLeadSource(), model.getLeadId())
+                model.getProgramType(), model.getDuration(), model.getLeadSource(), model.getLeadId())
                 .anyMatch(value -> value != null && value.length() > 255)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lead fields must be 255 characters or less");
         }
@@ -532,6 +534,9 @@ public class LeadServiceImpl implements LeadService {
 
         if (model.getDomain() != null)
             lead.setDomain(model.getDomain());
+
+        if (model.getDuration() != null)
+            lead.setDuration(model.getDuration());
 
         if (model.getProgramType() != null) {
             String previousProgramType = lead.getProgramType();

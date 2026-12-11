@@ -26,7 +26,7 @@ import java.util.zip.ZipInputStream;
 public final class LeadExcelReader {
 
     private static final Set<String> COLUMNS =
-        Set.of("name", "phone", "email", "domain", "programtype", "leadsource", "leadid");
+        Set.of("name", "phone", "email", "domain", "programtype", "duration", "leadsource", "leadid");
 
     private LeadExcelReader() {}
 
@@ -98,6 +98,7 @@ public final class LeadExcelReader {
         lead.setEmail(values.get("email"));
         lead.setDomain(values.get("domain"));
         lead.setProgramType(values.get("programtype"));
+        lead.setDuration(values.get("duration"));
         lead.setLeadSource(values.get("leadsource"));
         lead.setLeadId(values.get("leadid"));
         return lead;
