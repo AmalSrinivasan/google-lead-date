@@ -17,7 +17,7 @@ public interface LeadService {
     LeadModel createLead(LeadModel model);
     ExcelImportResult importExcelLeads(List<ExcelLeadRow> rows, Long counsellorId);
 
-    record ExcelLeadRow(int rowNumber, LeadModel lead) {}
+    record ExcelLeadRow(int rowNumber, LeadModel lead, String remarks) {}
     record ExcelRowError(int rowNumber, String reason) {}
     record ExcelImportResult(Long assignedTo, int imported, int skipped, List<ExcelRowError> errors) {}
     List<LeadModel> getAllLeads();

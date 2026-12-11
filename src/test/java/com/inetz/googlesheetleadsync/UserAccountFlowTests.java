@@ -53,12 +53,18 @@ class UserAccountFlowTests {
             headers.createCell(0).setCellValue("Name");
             headers.createCell(1).setCellValue("Phone");
             headers.createCell(2).setCellValue("Program Type");
+            headers.createCell(3).setCellValue("Remarks");
             var row = sheet.createRow(1);
             row.createCell(0).setCellValue("Test lead");
             row.createCell(1).setCellValue(9876543210d);
             row.createCell(2).setCellValue("Internship");
+            row.createCell(3).setCellValue("Call after 5 PM");
             var incomplete = sheet.createRow(2);
             incomplete.createCell(1).setCellValue(9876543211d);
+            var withoutRemarks = sheet.createRow(3);
+            withoutRemarks.createCell(0).setCellValue("No remarks");
+            withoutRemarks.createCell(1).setCellValue(9876543212d);
+            withoutRemarks.createCell(3).setCellValue("   ");
             workbook.write(output);
             spreadsheet = output.toByteArray();
         }
@@ -78,16 +84,23 @@ class UserAccountFlowTests {
         var adminImport = service.importExcelLeads(LeadExcelReader.read(file), 4L);
         assertEquals(3L, selfImport.assignedTo());
         assertEquals(4L, adminImport.assignedTo());
-        assertEquals(1, selfImport.imported());
+        assertEquals(2, selfImport.imported());
         assertEquals(1, selfImport.skipped());
         assertEquals(3, selfImport.errors().get(0).rowNumber());
         var imported = ArgumentCaptor.forClass(Lead.class);
-        verify(leads, times(2)).saveAndFlush(imported.capture());
-        assertEquals(List.of(3L, 4L), imported.getAllValues().stream()
+        verify(leads, times(4)).saveAndFlush(imported.capture());
+        assertEquals(List.of(3L, 3L, 4L, 4L), imported.getAllValues().stream()
             .map(lead -> lead.getAssignedCounsellor().getId()).toList());
-        assertEquals("9876543210", imported.getValue().getPhone());
-        assertEquals("Internship", imported.getValue().getProgramType());
-        verify(followUps, times(2)).save(any());
+        assertEquals("9876543210", imported.getAllValues().get(0).getPhone());
+        assertEquals("Internship", imported.getAllValues().get(0).getProgramType());
+        var created = ArgumentCaptor.forClass(LeadFollowUp.class);
+        verify(followUps, times(4)).save(created.capture());
+        assertEquals("Call after 5 PM", created.getAllValues().get(0).getRemarks());
+        assertEquals(null, created.getAllValues().get(1).getRemarks());
+        assertEquals("Call after 5 PM", created.getAllValues().get(2).getRemarks());
+        assertEquals(null, created.getAllValues().get(3).getRemarks());
+        assertEquals(List.of("PENDING", "PENDING", "PENDING", "PENDING"),
+            created.getAllValues().stream().map(LeadFollowUp::getStatus).toList());
         verify(users, never()).lockEligibleCounsellors();
     }
 

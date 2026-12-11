@@ -383,7 +383,7 @@ public class LeadServiceImpl implements LeadService {
     private Lead saveNewLead(LeadModel model) {
         Lead lead = toEntity(model);
         autoAssign(lead);
-        return saveLeadWithFirstFollowUp(lead);
+        return saveLeadWithFirstFollowUp(lead, null);
     }
 
     @Override
@@ -395,6 +395,10 @@ public class LeadServiceImpl implements LeadService {
         int imported = 0;
         for (ExcelLeadRow row : rows) {
             LeadModel model = row.lead();
+            if (row.remarks() != null && row.remarks().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65_535) {
+                errors.add(new ExcelRowError(row.rowNumber(), "Remarks are too long to save"));
+                continue;
+            }
             try {
                 validateExcelLead(model);
             } catch (ResponseStatusException ex) {
@@ -404,7 +408,7 @@ public class LeadServiceImpl implements LeadService {
 
             Lead lead = toEntity(model);
             lead.setAssignedCounsellor(target);
-            saveLeadWithFirstFollowUp(lead);
+            saveLeadWithFirstFollowUp(lead, row.remarks());
             imported++;
         }
         return new ExcelImportResult(target.getId(), imported, errors.size(), errors);
@@ -428,10 +432,10 @@ public class LeadServiceImpl implements LeadService {
         }
     }
 
-    private Lead saveLeadWithFirstFollowUp(Lead lead) {
+    private Lead saveLeadWithFirstFollowUp(Lead lead, String remarks) {
         Lead saved = leadRepository.saveAndFlush(lead);
         if (saved.getAssignedCounsellor() != null) {
-            createFirstFollowUp(saved);
+            createFirstFollowUp(saved, remarks);
         }
         return saved;
     }
@@ -655,17 +659,18 @@ public class LeadServiceImpl implements LeadService {
 
         followUpRepository.saveAll(pending);
         if (wasUnassigned && followUpRepository.countByLead_Id(lead.getId()) == 0) {
-            createFirstFollowUp(lead);
+            createFirstFollowUp(lead, null);
         }
     }
 
-    private void createFirstFollowUp(Lead lead) {
+    private void createFirstFollowUp(Lead lead, String remarks) {
         LeadFollowUp followUp = new LeadFollowUp();
         followUp.setLead(lead);
         followUp.setAssignedTo(lead.getAssignedCounsellor());
         followUp.setLeadStageAtTime(lead.getLeadStage());
         followUp.setType("CALL");
         followUp.setStatus("PENDING");
+        followUp.setRemarks(remarks);
         followUp.setScheduledAt(lead.getAssignedAt());
         followUpRepository.save(followUp);
     }

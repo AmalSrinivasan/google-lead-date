@@ -26,7 +26,7 @@ import java.util.zip.ZipInputStream;
 public final class LeadExcelReader {
 
     private static final Set<String> COLUMNS =
-        Set.of("name", "phone", "email", "domain", "programtype", "duration", "leadsource", "leadid");
+        Set.of("name", "phone", "email", "domain", "programtype", "duration", "leadsource", "leadid", "remarks");
 
     private LeadExcelReader() {}
 
@@ -53,7 +53,9 @@ public final class LeadExcelReader {
                         String value = cellText(row.getCell(index), name, formatter);
                         if (!value.isBlank()) values.put(name, value);
                     });
-                    if (!values.isEmpty()) rows.add(new ExcelLeadRow(row.getRowNum() + 1, toLead(values)));
+                    if (!values.isEmpty()) {
+                        rows.add(new ExcelLeadRow(row.getRowNum() + 1, toLead(values), values.get("remarks")));
+                    }
                 }
                 if (rows.isEmpty()) throw badRequest("The first sheet has no lead rows");
                 return rows;
