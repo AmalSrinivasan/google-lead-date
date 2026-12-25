@@ -38,6 +38,7 @@ public class LeadServiceImpl implements LeadService {
     private final UserRepository counsellorRepository;
     private final LeadFollowUpRepository followUpRepository;
     private final AccessService accessService;
+    private final LeadFieldOptionService fieldOptions;
 
     private static final DateTimeFormatter FORMAT =
         DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
@@ -46,12 +47,13 @@ public class LeadServiceImpl implements LeadService {
             LeadRepository leadRepository,
             UserRepository counsellorRepository,
             LeadFollowUpRepository followUpRepository,
-            AccessService accessService) {
+            AccessService accessService, LeadFieldOptionService fieldOptions) {
 
         this.leadRepository = leadRepository;
         this.counsellorRepository = counsellorRepository;
         this.followUpRepository = followUpRepository;
         this.accessService = accessService;
+        this.fieldOptions = fieldOptions;
     }
 
     // =========================================
@@ -381,6 +383,7 @@ public class LeadServiceImpl implements LeadService {
     }
 
     private Lead saveNewLead(LeadModel model) {
+        validateChoices(model, null);
         Lead lead = toEntity(model);
         autoAssign(lead);
         return saveLeadWithFirstFollowUp(lead, null);
@@ -406,6 +409,7 @@ public class LeadServiceImpl implements LeadService {
                 continue;
             }
 
+            try { validateChoices(model, null); } catch (ResponseStatusException ex) { errors.add(new ExcelRowError(row.rowNumber(), ex.getReason())); continue; }
             Lead lead = toEntity(model);
             lead.setAssignedCounsellor(target);
             saveLeadWithFirstFollowUp(lead, row.remarks());
@@ -430,6 +434,15 @@ public class LeadServiceImpl implements LeadService {
         if (leadRepository.existsByLeadId(model.getLeadId()) || leadRepository.existsByPhone(model.getPhone())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Lead ID or phone already exists");
         }
+    }
+
+    private void validateChoices(LeadModel m, Lead previous) {
+        fieldOptions.validate("programType", m.getProgramType(), previous == null ? null : previous.getProgramType());
+        fieldOptions.validate("domain", m.getDomain(), previous == null ? null : previous.getDomain());
+        fieldOptions.validate("duration", m.getDuration(), previous == null ? null : previous.getDuration());
+        fieldOptions.validate("leadSource", m.getLeadSource() == null && previous == null ? m.getSheetName() : m.getLeadSource(), previous == null ? null : previous.getLeadSource());
+        fieldOptions.validate("leadStage", m.getLeadStage() == null && previous == null ? "NEW" : m.getLeadStage(), previous == null ? null : previous.getLeadStage());
+        fieldOptions.validate("learningMode", m.getLearningMode(), previous == null ? null : previous.getLearningMode());
     }
 
     private Lead saveLeadWithFirstFollowUp(Lead lead, String remarks) {
@@ -496,6 +509,7 @@ public class LeadServiceImpl implements LeadService {
             );
         }
 
+        validateChoices(model, lead);
         if (model.getName() != null)
             lead.setName(model.getName());
 

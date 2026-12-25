@@ -32,17 +32,19 @@ public class LeadFollowUpServiceImpl
     private final LeadRepository leadRepository;
     private final UserRepository counsellorRepository;
     private final AccessService accessService;
+    private final LeadFieldOptionService fieldOptions;
 
     public LeadFollowUpServiceImpl(
             LeadFollowUpRepository repository,
             LeadRepository leadRepository,
             UserRepository counsellorRepository,
-            AccessService accessService) {
+            AccessService accessService, LeadFieldOptionService fieldOptions) {
 
         this.repository = repository;
         this.leadRepository = leadRepository;
         this.counsellorRepository = counsellorRepository;
         this.accessService = accessService;
+        this.fieldOptions = fieldOptions;
     }
 
     // ========================================
@@ -165,6 +167,7 @@ public class LeadFollowUpServiceImpl
 
         f.setType(m.getType());
         f.setScheduledAt(m.getScheduledAt());
+        fieldOptions.validate("status", "PENDING", null);
         f.setStatus("PENDING");
         f.setRemarks(m.getRemarks());
         f.setLeadStageAtTime(lead.getLeadStage());
@@ -268,15 +271,6 @@ public class LeadFollowUpServiceImpl
                 .trim()
                 .toUpperCase(Locale.ROOT);
 
-            if (!requested.equals("PENDING")
-                    && !requested.equals("COMPLETED")
-                    && !requested.equals("CANCELLED")) {
-
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Invalid status"
-                );
-            }
 
             if (!"PENDING".equalsIgnoreCase(f.getStatus())
                     && !f.getStatus().equalsIgnoreCase(requested)) {
@@ -287,6 +281,7 @@ public class LeadFollowUpServiceImpl
                 );
             }
 
+            fieldOptions.validate("status", requested, f.getStatus());
             f.setStatus(requested);
 
             if (requested.equals("COMPLETED")
@@ -339,6 +334,7 @@ public class LeadFollowUpServiceImpl
         }
 
         if (m.getLeadStageAtTime() != null) {
+            fieldOptions.validate("leadStageAtTime", m.getLeadStageAtTime(), f.getLeadStageAtTime());
             f.setLeadStageAtTime(m.getLeadStageAtTime());
         }
 

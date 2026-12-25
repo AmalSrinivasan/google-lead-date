@@ -78,7 +78,7 @@ class UserAccountFlowTests {
         when(access.currentUser()).thenReturn(counsellor, User.builder().id(1L).role(Role.ADMIN).build());
         when(users.findByIdAndRole(4L, Role.COUNSELLOR)).thenReturn(Optional.of(selected));
         when(leads.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-        var service = new LeadServiceImpl(leads, users, followUps, access);
+        var service = new LeadServiceImpl(leads, users, followUps, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
 
         var selfImport = service.importExcelLeads(LeadExcelReader.read(file), 4L);
         var adminImport = service.importExcelLeads(LeadExcelReader.read(file), 4L);
@@ -111,7 +111,7 @@ class UserAccountFlowTests {
         var followUps = mock(LeadFollowUpRepository.class);
         var access = mock(AccessService.class);
         when(access.currentUser()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
-        var service = new LeadServiceImpl(leads, users, followUps, access);
+        var service = new LeadServiceImpl(leads, users, followUps, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
         var first = User.builder().id(3L).active(true).role(Role.COUNSELLOR).build();
         var second = User.builder().id(4L).active(true).role(Role.COUNSELLOR).build();
         var persisted = ArgumentCaptor.forClass(Lead.class);
@@ -169,7 +169,7 @@ class UserAccountFlowTests {
         var pending = new LeadFollowUp();
         pending.setAssignedTo(owner);
         when(followUps.findByLead_IdAndStatusIgnoreCase(25L, "PENDING")).thenReturn(List.of(pending));
-        var service = new LeadServiceImpl(leads, users, followUps, access);
+        var service = new LeadServiceImpl(leads, users, followUps, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
 
         assertThrows(AccessDeniedException.class, () -> service.transferSelectedLeads(List.of(25L, 26L), 4L));
         assertEquals(3L, first.getAssignedCounsellor().getId());
@@ -202,7 +202,7 @@ class UserAccountFlowTests {
         when(followUps.lockById(18L)).thenReturn(Optional.of(followUp));
         when(followUps.saveAndFlush(followUp)).thenReturn(followUp);
 
-        var service = new LeadFollowUpServiceImpl(followUps, leads, mock(UserRepository.class), access);
+        var service = new LeadFollowUpServiceImpl(followUps, leads, mock(UserRepository.class), access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
         var request = new LeadFollowUpModel();
         request.setRemarks("Called today");
         request.setLeadStageAtTime("INTERESTED");
@@ -227,7 +227,7 @@ class UserAccountFlowTests {
         var leads = mock(LeadRepository.class);
         var users = mock(UserRepository.class);
         var followUps = mock(LeadFollowUpRepository.class);
-        var service = new LeadServiceImpl(leads, users, followUps, mock(AccessService.class));
+        var service = new LeadServiceImpl(leads, users, followUps, mock(AccessService.class), mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
         var general = User.builder().id(1L).role(Role.COUNSELLOR).build();
         var intern = User.builder().id(2L).role(Role.COUNSELLOR).programType("Internship").build();
         var anotherIntern = User.builder().id(3L).role(Role.COUNSELLOR).programType("Internship").build();
@@ -268,7 +268,7 @@ class UserAccountFlowTests {
         when(followUps.findByLead_IdAndStatusIgnoreCase(17L, "PENDING")).thenReturn(List.of(pending));
         when(access.currentUser()).thenReturn(course);
 
-        var service = new LeadServiceImpl(leads, users, followUps, access);
+        var service = new LeadServiceImpl(leads, users, followUps, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
         var request = new LeadModel();
         request.setProgramType("Certification");
         assertEquals(1L, service.updateLead(17L, request).getAssignedTo());
@@ -299,7 +299,7 @@ class UserAccountFlowTests {
         request.setLeadId(17L);
         request.setType("EMAIL");
         request.setAssignedTo(99L);
-        var service = new LeadFollowUpServiceImpl(followUps, leads, users, access);
+        var service = new LeadFollowUpServiceImpl(followUps, leads, users, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
 
         var result = service.create(request);
         assertEquals(42L, result.getAssignedTo());
