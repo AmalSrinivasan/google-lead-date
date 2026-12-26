@@ -223,7 +223,8 @@ public class SecurityConfig {
              //17 User's own dashboard
                 .requestMatchers(
                     HttpMethod.GET,
-                    "/api/dashboard/my-performance"
+                    "/api/dashboard/my-performance",
+                    "/api/dashboard/my-performance/summary"
                 ).hasRole("COUNSELLOR")
 
                 // Admin dashboards

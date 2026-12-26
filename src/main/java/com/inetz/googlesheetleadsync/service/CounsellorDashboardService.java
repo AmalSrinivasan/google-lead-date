@@ -14,4 +14,8 @@ public interface CounsellorDashboardService {
 
     // Logged-in counsellor
     Map<String, Object> getMyPerformance();
+
+    Map<String, Object> getCounsellorSummary(Long id, String period, String value);
+
+    Map<String, Object> getMySummary(String period, String value);
 }

@@ -4,6 +4,11 @@ package com.inetz.googlesheetleadsync.serviceimpl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.Year;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +49,77 @@ public class CounsellorDashboardServiceImpl
 
         this.jdbc = jdbc;
         this.access = access;
+    }
+
+    @Override
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public Map<String, Object> getCounsellorSummary(Long id, String period, String value) {
+        return summary(id, period, value);
+    }
+
+    @Override
+    @PreAuthorize("hasRole('COUNSELLOR')")
+    public Map<String, Object> getMySummary(String period, String value) {
+        User user = access.currentUser();
+        if (user == null || user.getRole() != com.inetz.googlesheetleadsync.entity.Role.COUNSELLOR)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Counsellor account required");
+        return summary(user.getId(), period, value);
+    }
+
+    private Map<String, Object> summary(Long id, String period, String value) {
+        Map<String, Object> existing = calculate(id);
+        String selected = period.toLowerCase(Locale.ROOT);
+        LocalDate today = LocalDate.now(ZoneId.of(timezone));
+        LocalDate start;
+        LocalDate end;
+        try {
+            switch (selected) {
+                case "all" -> { start = null; end = null; }
+                case "today" -> { start = today; end = start.plusDays(1); }
+                case "this_month" -> { start = today.withDayOfMonth(1); end = start.plusMonths(1); }
+                case "this_year" -> { start = today.withDayOfYear(1); end = start.plusYears(1); }
+                case "date" -> { start = LocalDate.parse(value); end = start.plusDays(1); }
+                case "month" -> { start = YearMonth.parse(value).atDay(1); end = start.plusMonths(1); }
+                case "year" -> { start = Year.parse(value).atDay(1); end = start.plusYears(1); }
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid period");
+            }
+        } catch (DateTimeParseException | NullPointerException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide value as YYYY-MM-DD, YYYY-MM, or YYYY");
+        }
+        String assignment = findRelationColumn("leads", "users", "assigned_counsellor_id", "assigned_to_id");
+        if (assignment == null) throw new IllegalStateException("Lead assignment column unavailable");
+        String fk = qi(assignment);
+        String dateFilter = start == null ? "" : " AND l.created_at >= ? AND l.created_at < ?";
+        List<Object> params = new ArrayList<>();
+        params.add(id);
+        if (start != null) { params.add(start.atStartOfDay()); params.add(end.atStartOfDay()); }
+        long leadCount = count("SELECT COUNT(*) FROM leads l WHERE l." + fk + " = ?" + dateFilter, params.toArray());
+        Map<String, Long> programs = new LinkedHashMap<>();
+        Map<String, Long> sources = new LinkedHashMap<>();
+        jdbc.query("SELECT l.program_type, l.lead_source FROM leads l WHERE l." + fk + " = ?" + dateFilter, row -> {
+            String program = row.getString("program_type");
+            String source = row.getString("lead_source");
+            if (program != null && !program.isBlank()) programs.merge(program.strip().toLowerCase(Locale.ROOT), 1L, Long::sum);
+            if (source != null && !source.isBlank()) sources.merge(source.strip().toLowerCase(Locale.ROOT), 1L, Long::sum);
+        }, params.toArray());
+        String dateSuffix = start == null ? "" : " AND %s >= ? AND %s < ?";
+        List<Object> taskParams = new ArrayList<>();
+        taskParams.add(id);
+        if (start != null) { taskParams.add(start.atStartOfDay()); taskParams.add(end.atStartOfDay()); }
+        long followUps = count("SELECT COUNT(*) FROM lead_follow_up f WHERE f.assigned_to = ?" + dateSuffix.formatted("f.created_at", "f.created_at"), taskParams.toArray());
+        List<Object> emailParams = new ArrayList<>();
+        emailParams.add(id); emailParams.add(emailSuccessStatus);
+        if (start != null) { emailParams.add(start.atStartOfDay()); emailParams.add(end.atStartOfDay()); }
+        long emails = count("SELECT COUNT(*) FROM gmail_sender g LEFT JOIN lead_follow_up f ON f.id = g.follow_up_id WHERE COALESCE(g.automatic_counsellor_id, f.assigned_to) = ? AND g.status = ?" + dateSuffix.formatted("g.sent_at", "g.sent_at"), emailParams.toArray());
+        Long conversions = null;
+        if (start == null) conversions = count("SELECT COUNT(*) FROM leads l WHERE l." + fk + " = ? AND UPPER(TRIM(l.lead_stage)) = UPPER(?)", id, conversionStatus);
+        else if (hasColumn("leads", "converted_at")) conversions = count("SELECT COUNT(*) FROM leads l WHERE l." + fk + " = ? AND UPPER(TRIM(l.lead_stage)) = UPPER(?) AND l.converted_at >= ? AND l.converted_at < ?", id, conversionStatus, start.atStartOfDay(), end.atStartOfDay());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("counsellorId", id); result.put("counsellorName", existing.get("counsellorName"));
+        result.put("period", selected); result.put("startDate", start); result.put("endDateExclusive", end); result.put("timezone", timezone);
+        result.put("totalLeads", leadCount); result.put("totalFollowUps", followUps); result.put("emailsSent", emails);
+        result.put("conversionCount", conversions); result.put("byProgramType", programs); result.put("bySource", sources);
+        return result;
     }
 
     // =====================================

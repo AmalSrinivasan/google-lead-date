@@ -23,6 +23,20 @@ public class CounsellorDashboardController {
         this.service = service;
     }
 
+    @GetMapping("/counsellors/{id}/summary")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ApiResponse<Map<String, Object>> counsellorSummary(@PathVariable Long id,
+            @RequestParam(defaultValue = "all") String period, @RequestParam(required = false) String value) {
+        return ApiResponse.success("Counsellor summary fetched", service.getCounsellorSummary(id, period, value));
+    }
+
+    @GetMapping("/my-performance/summary")
+    @PreAuthorize("hasRole('COUNSELLOR')")
+    public ApiResponse<Map<String, Object>> mySummary(
+            @RequestParam(defaultValue = "all") String period, @RequestParam(required = false) String value) {
+        return ApiResponse.success("Counsellor summary fetched", service.getMySummary(period, value));
+    }
+
     // =========================================
     // 1. ALL COUNSELLORS PERFORMANCE
     // SUPER_ADMIN / ADMIN
