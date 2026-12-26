@@ -103,6 +103,7 @@ public class LmsQueryExecutor {
     }
 
     @Transactional(readOnly = true)
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public String execute(LmsQueryPlan plan) {
 
         try {

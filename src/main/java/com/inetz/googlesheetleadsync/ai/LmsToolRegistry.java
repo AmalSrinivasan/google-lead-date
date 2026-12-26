@@ -270,6 +270,7 @@ public class LmsToolRegistry {
         );
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public String execute(
             String toolName,
             String argumentsJson) {
