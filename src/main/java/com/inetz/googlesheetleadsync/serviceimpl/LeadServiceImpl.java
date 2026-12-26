@@ -38,6 +38,8 @@ public class LeadServiceImpl implements LeadService {
     private final UserRepository counsellorRepository;
     private final LeadFollowUpRepository followUpRepository;
     private final AccessService accessService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
     private final LeadFieldOptionService fieldOptions;
 
     private static final DateTimeFormatter FORMAT =
@@ -449,6 +451,8 @@ public class LeadServiceImpl implements LeadService {
         Lead saved = leadRepository.saveAndFlush(lead);
         if (saved.getAssignedCounsellor() != null) {
             createFirstFollowUp(saved, remarks);
+            if (events != null && remarks != null && !remarks.isBlank())
+                events.publishEvent(new LeadRatingService.RemarksChanged(saved.getId()));
         }
         return saved;
     }
@@ -473,6 +477,14 @@ public class LeadServiceImpl implements LeadService {
         User actor = accessService.currentUser();
         Long ownerId = actor.getRole() == Role.COUNSELLOR ? actor.getId() : null;
         return leadRepository.findHighPriority(ownerId, pageable).map(this::toModel);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LeadModel> getLeadsByMinimumRating(java.math.BigDecimal minimum, Pageable pageable) {
+        User actor = accessService.currentUser();
+        Long ownerId = actor.getRole() == Role.COUNSELLOR ? actor.getId() : null;
+        return leadRepository.findByMinimumRating(ownerId, minimum, pageable).map(this::toModel);
     }
 
     // =========================================

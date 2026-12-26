@@ -51,13 +51,13 @@ class LeadRatingTests {
         second.setRemarks("No longer interested");
         when(followUps.lockById(11L)).thenReturn(Optional.of(first));
         when(followUps.lockById(12L)).thenReturn(Optional.of(second));
-        when(followUps.findLatestWithRemarks(5L, PageRequest.of(0, 1))).thenReturn(
-            List.of(first), List.of(first), List.of(second), List.of(second), List.of(first), List.of(second)
+        when(followUps.findByLead_IdOrderByCreatedAtDesc(5L)).thenReturn(
+            List.of(first), List.of(first), List.of(second, first), List.of(second, first), List.of(first), List.of(second, first)
         );
-        when(ai.rateFollowUp(first.getRemarks())).thenReturn(
+        when(ai.rateFollowUp("Follow-up 11: Ready to enrol today")).thenReturn(
             new GroqToolCallingService.FollowUpRating(new BigDecimal("9.0"), "Ready to enrol")
         );
-        when(ai.rateFollowUp(second.getRemarks())).thenReturn(
+        when(ai.rateFollowUp("Follow-up 11: Ready to enrol today\nFollow-up 12: No longer interested")).thenReturn(
             new GroqToolCallingService.FollowUpRating(new BigDecimal("4.0"), "Interest has dropped")
         );
 

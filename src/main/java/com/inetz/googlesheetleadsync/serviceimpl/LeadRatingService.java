@@ -16,9 +16,28 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Collections;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.event.TransactionPhase;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class LeadRatingService {
+
+    private static final Logger log = LoggerFactory.getLogger(LeadRatingService.class);
+    public record RemarksChanged(Long leadId) {}
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onRemarksChanged(RemarksChanged event) {
+        CompletableFuture.runAsync(() -> {
+            try { rateInternal(event.leadId(), false); }
+            catch (Exception ex) { log.warn("Automatic rating failed for lead {}", event.leadId(), ex); }
+        });
+    }
 
     private final LeadRepository leads;
     private final LeadFollowUpRepository followUps;
@@ -36,38 +55,47 @@ public class LeadRatingService {
     }
 
     public Result rate(Long leadId) {
-        Remark snapshot = transactions.execute(tx -> {
-            checkAccess(leads.findById(leadId).orElse(null));
-            return latestRemark(leadId);
+        return rateInternal(leadId, true);
+    }
+
+    private Result rateInternal(Long leadId, boolean enforceAccess) {
+        List<Remark> snapshot = transactions.execute(tx -> {
+            Lead lead = leads.findById(leadId).orElse(null);
+            if (enforceAccess) checkAccess(lead);
+            return lead == null ? List.of() : allRemarks(leadId);
         });
+        if (snapshot == null || snapshot.isEmpty()) {
+            if (enforceAccess) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Follow-up remarks are required to rate this lead");
+            transactions.executeWithoutResult(tx -> { Lead lead = leads.lockById(leadId).orElse(null); if (lead != null && allRemarks(leadId).isEmpty()) lead.setAiRating(null); });
+            return null;
+        }
 
         GroqToolCallingService.FollowUpRating rating;
         try {
-            rating = ai.rateFollowUp(snapshot.text());
+            rating = ai.rateFollowUp(snapshot.stream().map(r -> "Follow-up " + r.id() + ": " + r.text()).collect(java.util.stream.Collectors.joining("\n")));
         } catch (RuntimeException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI could not rate the follow-up", exception);
         }
 
         return transactions.execute(tx -> {
             Lead lead = leads.lockById(leadId).orElse(null);
-            checkAccess(lead);
-            Remark latest = latestRemark(leadId);
-            LeadFollowUp source = followUps.lockById(snapshot.id()).orElse(null);
-            if (!snapshot.equals(latest) || source == null || !snapshot.text().equals(source.getRemarks())) {
+            if (enforceAccess) checkAccess(lead);
+            if (lead == null) return null;
+            if (!snapshot.equals(allRemarks(leadId))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Follow-up remarks changed. Request a new rating.");
             }
             lead.setAiRating(rating.rating());
-            return new Result(leadId, snapshot.id(), rating.rating(), rating.reason());
+            return new Result(leadId, snapshot.get(snapshot.size() - 1).id(), rating.rating(), rating.reason());
         });
     }
 
-    private Remark latestRemark(Long leadId) {
-        return followUps.findLatestWithRemarks(leadId, PageRequest.of(0, 1)).stream()
-            .findFirst()
-            .map(followUp -> new Remark(followUp.getId(), followUp.getRemarks()))
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_ENTITY, "Follow-up remarks are required to rate this lead"
-            ));
+    private List<Remark> allRemarks(Long leadId) {
+        List<LeadFollowUp> rows = followUps.findByLead_IdOrderByCreatedAtDesc(leadId);
+        List<Remark> remarks = new java.util.ArrayList<>(rows.stream()
+            .filter(f -> f.getRemarks() != null && !f.getRemarks().isBlank())
+            .map(f -> new Remark(f.getId(), f.getRemarks())).toList());
+        Collections.reverse(remarks);
+        return remarks;
     }
 
     private void checkAccess(Lead lead) {

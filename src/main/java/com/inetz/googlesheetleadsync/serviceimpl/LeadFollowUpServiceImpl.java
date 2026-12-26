@@ -32,6 +32,8 @@ public class LeadFollowUpServiceImpl
     private final LeadRepository leadRepository;
     private final UserRepository counsellorRepository;
     private final AccessService accessService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
     private final LeadFieldOptionService fieldOptions;
 
     public LeadFollowUpServiceImpl(
@@ -172,9 +174,10 @@ public class LeadFollowUpServiceImpl
         f.setRemarks(m.getRemarks());
         f.setLeadStageAtTime(lead.getLeadStage());
 
-        return toModel(
-            repository.saveAndFlush(f)
-        );
+        LeadFollowUp saved = repository.saveAndFlush(f);
+        if (events != null && saved.getRemarks() != null && !saved.getRemarks().isBlank())
+            events.publishEvent(new LeadRatingService.RemarksChanged(lead.getId()));
+        return toModel(saved);
     }
 
     // ========================================
@@ -340,9 +343,10 @@ public class LeadFollowUpServiceImpl
 
         // Keep assignedTo unchanged.
 
-        return toModel(
-            repository.saveAndFlush(f)
-        );
+        LeadFollowUp saved = repository.saveAndFlush(f);
+        if (events != null && m.getRemarks() != null)
+            events.publishEvent(new LeadRatingService.RemarksChanged(saved.getLead().getId()));
+        return toModel(saved);
     }
 
     private ResponseStatusException followUpUpdateDenied() {
@@ -370,7 +374,10 @@ public class LeadFollowUpServiceImpl
             );
         }
 
+        Long leadId = f.getLead().getId();
+        boolean hasRemarks = f.getRemarks() != null && !f.getRemarks().isBlank();
         repository.delete(f);
+        if (events != null && hasRemarks) events.publishEvent(new LeadRatingService.RemarksChanged(leadId));
     }
 
     // ========================================

@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.math.BigDecimal;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/leads")
@@ -35,9 +39,11 @@ public class LeadRatingController {
 
     @GetMapping("/high-priority")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN') or (hasRole('COUNSELLOR') and hasAuthority('LEAD_VIEW'))")
-    public ApiResponse<Page<LeadModel>> highPriority(@PageableDefault(size = 20) Pageable pageable) {
-        return ApiResponse.success("High-priority leads retrieved", leads.getHighPriorityLeads(
-            PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())
-        ));
+    public ApiResponse<Page<LeadModel>> highPriority(@RequestParam(required = false) BigDecimal minRating, @PageableDefault(size = 20) Pageable pageable) {
+        if (minRating != null && (minRating.signum() < 0 || minRating.compareTo(BigDecimal.TEN) > 0))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "minRating must be between 0 and 10");
+        Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return ApiResponse.success("Rated leads retrieved", minRating == null
+            ? leads.getHighPriorityLeads(page) : leads.getLeadsByMinimumRating(minRating, page));
     }
 }

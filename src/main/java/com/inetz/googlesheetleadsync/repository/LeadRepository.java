@@ -31,6 +31,13 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     Page<Lead> findHighPriority(@Param("ownerId") Long ownerId, Pageable pageable);
 
     @Query("""
+        select l from Lead l left join l.assignedCounsellor owner
+        where l.aiRating >= :minimum and (:ownerId is null or owner.id = :ownerId)
+        order by l.aiRating desc, l.id asc
+        """)
+    Page<Lead> findByMinimumRating(@Param("ownerId") Long ownerId, @Param("minimum") java.math.BigDecimal minimum, Pageable pageable);
+
+    @Query("""
         select l.id from Lead l
         where l.id > :afterId and l.emailConsent = true and l.email is not null
           and l.assignedCounsellor.active = true

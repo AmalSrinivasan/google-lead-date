@@ -23,6 +23,8 @@ public interface LeadService {
     List<LeadModel> getAllLeads();
     LeadModel getLeadById(Long id);
     Page<LeadModel> getHighPriorityLeads(Pageable pageable);
+
+    Page<LeadModel> getLeadsByMinimumRating(java.math.BigDecimal minimum, Pageable pageable);
     LeadModel updateLead(Long id, LeadModel model);
     void deleteLead(Long id);
 
