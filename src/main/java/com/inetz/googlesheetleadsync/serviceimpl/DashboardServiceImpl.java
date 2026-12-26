@@ -4,6 +4,12 @@ package com.inetz.googlesheetleadsync.serviceimpl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.YearMonth;
+import java.time.Year;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
@@ -33,6 +39,67 @@ public class DashboardServiceImpl implements DashboardService {
 
     public DashboardServiceImpl(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Override
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public Map<String, Object> getSummary(String period, String value) {
+        String selected = period.toLowerCase(Locale.ROOT);
+        LocalDate today = LocalDate.now(ZoneId.of(timezone));
+        LocalDate start;
+        LocalDate end;
+        try {
+            switch (selected) {
+                case "all" -> { start = null; end = null; }
+                case "today" -> { start = today; end = today.plusDays(1); }
+                case "this_month" -> { start = today.withDayOfMonth(1); end = start.plusMonths(1); }
+                case "this_year" -> { start = today.withDayOfYear(1); end = start.plusYears(1); }
+                case "date" -> { start = LocalDate.parse(value); end = start.plusDays(1); }
+                case "month" -> { start = YearMonth.parse(value).atDay(1); end = start.plusMonths(1); }
+                case "year" -> { start = Year.parse(value).atDay(1); end = start.plusYears(1); }
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid period");
+            }
+        } catch (DateTimeParseException | NullPointerException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide value as YYYY-MM-DD, YYYY-MM, or YYYY for the selected period");
+        }
+        LocalDateTime from = start == null ? null : start.atStartOfDay();
+        LocalDateTime to = end == null ? null : end.atStartOfDay();
+        String leadRange = from == null ? "" : " WHERE created_at >= ? AND created_at < ?";
+        Object[] args = from == null ? new Object[0] : new Object[]{from, to};
+        long leads = count("SELECT COUNT(*) FROM leads" + leadRange, args);
+        long followUps = count("SELECT COUNT(*) FROM lead_follow_up" + leadRange, args);
+        long emails = from == null
+            ? count("SELECT COUNT(*) FROM gmail_sender WHERE status = ?", emailSuccessStatus)
+            : count("SELECT COUNT(*) FROM gmail_sender WHERE status = ? AND sent_at >= ? AND sent_at < ?", emailSuccessStatus, from, to);
+
+        Map<String, Long> programs = new LinkedHashMap<>();
+        Map<String, Long> sources = new LinkedHashMap<>();
+        jdbc.query("SELECT program_type, lead_source FROM leads" + leadRange, row -> {
+            String program = programCategory(row.getString("program_type") == null ? null : row.getString("program_type").trim().toLowerCase(Locale.ROOT));
+            String source = sourceCategory(row.getString("lead_source") == null ? null : row.getString("lead_source").trim().toLowerCase(Locale.ROOT));
+            if (program != null && !program.isBlank()) programs.merge(program, 1L, Long::sum);
+            if (source != null && !source.isBlank()) sources.merge(source, 1L, Long::sum);
+        }, args);
+        Long conversions = null;
+        if (hasColumn("leads", "lead_stage")) {
+            if (from == null) {
+                conversions = count("SELECT COUNT(*) FROM leads WHERE UPPER(TRIM(lead_stage)) = UPPER(?)", conversionStatus);
+            } else if (hasColumn("leads", "converted_at")) {
+                conversions = count("SELECT COUNT(*) FROM leads WHERE UPPER(TRIM(lead_stage)) = UPPER(?) AND converted_at >= ? AND converted_at < ?", conversionStatus, from, to);
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("period", selected);
+        result.put("startDate", start);
+        result.put("endDateExclusive", end);
+        result.put("timezone", timezone);
+        result.put("totalLeads", leads);
+        result.put("totalFollowUps", followUps);
+        result.put("emailsSent", emails);
+        result.put("conversionCount", conversions);
+        result.put("byProgramType", programs);
+        result.put("bySource", sources);
+        return result;
     }
 
     @Override

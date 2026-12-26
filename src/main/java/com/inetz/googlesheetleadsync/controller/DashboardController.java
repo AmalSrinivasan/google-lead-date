@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.inetz.googlesheetleadsync.model.ApiResponse;
 import com.inetz.googlesheetleadsync.service.DashboardService;
@@ -49,5 +50,13 @@ public class DashboardController {
                 overview
             )
         );
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public ApiResponse<Map<String, Object>> summary(
+            @RequestParam(defaultValue = "all") String period,
+            @RequestParam(required = false) String value) {
+        return ApiResponse.success("Dashboard summary fetched successfully", dashboardService.getSummary(period, value));
     }
 }
