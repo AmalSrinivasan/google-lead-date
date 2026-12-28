@@ -87,4 +87,9 @@ public class LeadFieldOptionService {
         if (options.findByFieldNameAndValueIgnoreCase(field, value.strip()).filter(LeadFieldOption::isActive).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an active choice for " + field);
     }
+
+    @Transactional
+    public void deactivate(Long id) {
+        update(id, null, null, false);
+    }
 }

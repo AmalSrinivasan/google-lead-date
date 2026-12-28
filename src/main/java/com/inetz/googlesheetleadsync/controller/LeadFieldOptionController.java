@@ -37,4 +37,11 @@ public class LeadFieldOptionController {
         if (body == null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Body required");
         return ApiResponse.success("Choice updated", service.update(id, body.value(), body.displayOrder(), body.active()));
     }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        service.deactivate(id);
+        return ResponseEntity.noContent().build();
+    }
 }
