@@ -252,6 +252,7 @@ public class LeadServiceImpl implements LeadService {
         model.setDuration(lead.getDuration());
         model.setAiRating(lead.getAiRating());
         model.setLeadStage(lead.getLeadStage());
+        model.setActivityStatus(lead.getActivityStatus() == null ? "ACTIVE" : lead.getActivityStatus());
 
         model.setAssignedTo(
             lead.getAssignedCounsellor() == null

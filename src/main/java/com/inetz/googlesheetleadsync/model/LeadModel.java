@@ -32,6 +32,8 @@ public class LeadModel {
     private java.math.BigDecimal aiRating;
 
     private String leadStage;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String activityStatus;
     private Long assignedTo;
 
     private Boolean whatsappConsent;

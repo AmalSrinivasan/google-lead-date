@@ -50,6 +50,9 @@ public class Lead {
 
     private String leadStage = "NEW";
 
+    @Column(name = "activity_status", length = 16)
+    private String activityStatus = "ACTIVE";
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to")
     private User assignedCounsellor;

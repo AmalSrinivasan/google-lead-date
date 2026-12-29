@@ -33,6 +33,8 @@ public class LeadFollowUpServiceImpl
     private final UserRepository counsellorRepository;
     private final AccessService accessService;
     @org.springframework.beans.factory.annotation.Autowired
+    private LeadActivityService leadActivity;
+    @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.context.ApplicationEventPublisher events;
     private final LeadFieldOptionService fieldOptions;
 
@@ -250,10 +252,10 @@ public class LeadFollowUpServiceImpl
             LeadFollowUpModel m) {
 
         User actor = accessService.currentUser();
+        Lead lockedLead = repository.findLeadIdByFollowUpId(id)
+            .flatMap(leadRepository::lockById).orElse(null);
         if (actor.getRole() == Role.COUNSELLOR) {
-            Lead lead = repository.findLeadIdByFollowUpId(id)
-                .flatMap(leadRepository::lockById)
-                .orElse(null);
+            Lead lead = lockedLead;
             if (lead == null || lead.getAssignedCounsellor() == null ||
                     !actor.getId().equals(lead.getAssignedCounsellor().getId())) {
                 throw followUpUpdateDenied();
@@ -344,6 +346,8 @@ public class LeadFollowUpServiceImpl
         // Keep assignedTo unchanged.
 
         LeadFollowUp saved = repository.saveAndFlush(f);
+        if (leadActivity != null && "COMPLETED".equalsIgnoreCase(saved.getStatus()))
+            leadActivity.recalculate(saved.getLead().getId());
         if (events != null && m.getRemarks() != null)
             events.publishEvent(new LeadRatingService.RemarksChanged(saved.getLead().getId()));
         return toModel(saved);

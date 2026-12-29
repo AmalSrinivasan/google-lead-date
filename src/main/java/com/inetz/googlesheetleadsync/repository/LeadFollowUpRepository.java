@@ -22,6 +22,14 @@ public interface LeadFollowUpRepository extends JpaRepository<LeadFollowUp, Long
 	List<LeadFollowUp> findByLead_IdOrderByCreatedAtDesc(Long leadId);
 
     @Query("""
+        select f from LeadFollowUp f
+        where f.lead.id = :leadId and upper(f.status) = 'COMPLETED'
+          and f.completedAt is not null
+        order by f.completedAt asc, f.id asc
+        """)
+    List<LeadFollowUp> findCompletedForActivity(@Param("leadId") Long leadId);
+
+    @Query("""
         select f from LeadFollowUp f where f.lead.id = :leadId
           and f.remarks is not null and trim(f.remarks) <> ''
         order by f.createdAt desc, f.id desc

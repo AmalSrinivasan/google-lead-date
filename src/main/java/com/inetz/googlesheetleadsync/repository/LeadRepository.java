@@ -23,6 +23,9 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     @Query("select l from Lead l where l.id = :id")
     Optional<Lead> lockById(@Param("id") Long id);
 
+    @Query("select l.id from Lead l where l.id > :afterId order by l.id")
+    java.util.List<Long> findIdsAfter(@Param("afterId") Long afterId, Pageable pageable);
+
     @Query("""
         select l from Lead l left join l.assignedCounsellor owner
         where l.aiRating > 7 and (:ownerId is null or owner.id = :ownerId)
