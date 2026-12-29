@@ -382,13 +382,22 @@ public class LeadServiceImpl implements LeadService {
             );
         }
 
-        return toModel(saveNewLead(model));
+        User actor = accessService.currentUser();
+        return toModel(saveNewLead(model, actor.getRole() == Role.COUNSELLOR ? actor : null));
     }
 
     private Lead saveNewLead(LeadModel model) {
+        return saveNewLead(model, null);
+    }
+
+    private Lead saveNewLead(LeadModel model, User creator) {
         validateChoices(model, null);
         Lead lead = toEntity(model);
-        autoAssign(lead);
+        if (creator != null) {
+            lead.setAssignedCounsellor(creator);
+        } else {
+            autoAssign(lead);
+        }
         return saveLeadWithFirstFollowUp(lead, null);
     }
 

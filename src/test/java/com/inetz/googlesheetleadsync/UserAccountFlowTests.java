@@ -223,11 +223,35 @@ class UserAccountFlowTests {
     }
 
     @Test
+    void counsellorManuallyCreatedLeadIsAssignedToCreator() {
+        var leads = mock(LeadRepository.class);
+        var users = mock(UserRepository.class);
+        var followUps = mock(LeadFollowUpRepository.class);
+        var access = mock(AccessService.class);
+        var creator = User.builder().id(12L).role(Role.COUNSELLOR).active(true).build();
+        when(access.currentUser()).thenReturn(creator);
+        when(leads.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        var service = new LeadServiceImpl(leads, users, followUps, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
+        var request = new LeadModel();
+        request.setPhone("9999999991");
+        request.setAssignedTo(99L);
+        var result = service.createLead(request);
+        assertEquals(12L, result.getAssignedTo());
+        var saved = ArgumentCaptor.forClass(LeadFollowUp.class);
+        verify(followUps).save(saved.capture());
+        assertEquals(12L, saved.getValue().getAssignedTo().getId());
+        assertEquals("PENDING", saved.getValue().getStatus());
+        verify(users, never()).lockEligibleCounsellors();
+    }
+
+    @Test
     void newLeadsPreferMatchesAndFallBackToTheNormalRotation() {
         var leads = mock(LeadRepository.class);
         var users = mock(UserRepository.class);
         var followUps = mock(LeadFollowUpRepository.class);
-        var service = new LeadServiceImpl(leads, users, followUps, mock(AccessService.class), mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
+        var access = mock(AccessService.class);
+        when(access.currentUser()).thenReturn(User.builder().id(99L).role(Role.ADMIN).build());
+        var service = new LeadServiceImpl(leads, users, followUps, access, mock(com.inetz.googlesheetleadsync.serviceimpl.LeadFieldOptionService.class));
         var general = User.builder().id(1L).role(Role.COUNSELLOR).build();
         var intern = User.builder().id(2L).role(Role.COUNSELLOR).programType("Internship").build();
         var anotherIntern = User.builder().id(3L).role(Role.COUNSELLOR).programType("Internship").build();
